@@ -1,0 +1,55 @@
+{
+	"_doc": [
+		"1. Relative path: package.json",
+		"2. Description: Manifest for SwISD-Beacon — the relay/loading-dock library between SwISD swarms and end devices.",
+		"3. Expects: Node 22+ runtime, strict ESM, and the swisd-network + swisd-core libraries.",
+		"4. Provides: Entrypoints, build scripts, and dependency resolution for the beacon layer.",
+		"5. SPDX-License-Identifier: MPL-2.0",
+		"6. Copyright (c) 2026 Homahuki GmbH"
+	],
+	"name": "swisd-beacon",
+	"version": "0.1.0",
+	"description": "SwISD Beacon — trusted-swarm-gated relay between swarm peers and end devices (relay mode by default, gateway mode by flag)",
+	"main": "dist/index.js",
+	"types": "dist/index.d.ts",
+	"exports": {
+		".": "./dist/index.js",
+		"./client": "./dist/client.js",
+		"./gateway": "./dist/gateway.js",
+		"./gate": "./dist/gate.js",
+		"./relay": "./dist/relay.js",
+		"./*": "./dist/*"
+	},
+	"scripts": {
+		"build": "tsc",
+		"clean": "rm -rf dist",
+		"test": "node --import tsx --test test/*.test.ts"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/swisd-project/SwISD-beacon.git"
+	},
+	"author": "Hidéo Snes, Homahuki GmbH, 2026",
+	"license": "MPL-2.0",
+	"type": "module",
+	"engines": {
+		"node": ">=22.0.0"
+	},
+	"dependencies": {
+		"@chainsafe/libp2p-noise": "17.0.0",
+		"@chainsafe/libp2p-yamux": "8.0.1",
+		"@libp2p/interface": "^3.3.0",
+		"@libp2p/mdns": "12.0.30",
+		"@libp2p/peer-id": "^6.0.15",
+		"@libp2p/tcp": "11.0.29",
+		"@multiformats/multiaddr": "^13.0.0",
+		"libp2p": "3.3.9",
+		"swisd-core": "file:../12_swisd-core",
+		"swisd-network": "file:../13_swisd-network"
+	},
+	"devDependencies": {
+		"@types/node": "24.13.3",
+		"tsx": "4.23.12",
+		"typescript": "7.0.2"
+	}
+}
