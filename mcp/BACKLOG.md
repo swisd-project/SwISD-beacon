@@ -16,3 +16,7 @@ State markers (standard §3): `[ ]` open · `[~]` under development · `[x]` don
 - [ ] Gateway mode (flag): terminate + re-encrypt, per-device ACLs, usage accounting
 - [ ] End-device client contract: simple connect(in swisd-beacon) for user servers
 - [ ] Tests: relay round-trip, untrusted-swarm refusal, gateway ACL enforcement, ciphertext-only relay guarantee
+
+## End-device transport shim (beacon duplex → local HTTP)
+- [ ] Client-side shim: pipe beacon duplex stream → local HTTP upstream `127.0.0.1:8000` (OpenAI-compatible llama-server / vLLM), so an end device serves a model endpoint through the beacon — the beacon relays ciphertext only and has no HTTP listener
+- [ ] Constraint: shim's device carries ledger-derived swarm credentials (swarmId `/^0x[0-9a-f]{64}$/`) and is present in TrustRegistry, or gate.ts drops it silently
