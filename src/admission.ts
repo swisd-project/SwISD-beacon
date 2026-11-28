@@ -90,3 +90,26 @@ export function checkAdmission(
   }
   return { admitted: true, reason: '' };
 }
+
+/** Per-device concurrent-connection budget (D-208) — the gateway UsageRecord pattern, applied to admission. */
+export class DeviceBudgets {
+  readonly #max: number;
+  readonly #held: Map<string, number> = new Map();
+
+  constructor(maxConcurrentPerDevice: number) {
+    this.#max = maxConcurrentPerDevice;
+  }
+
+  tryAcquire(deviceId: string): boolean {
+    const held = this.#held.get(deviceId) ?? 0;
+    if (held >= this.#max) return false;
+    this.#held.set(deviceId, held + 1);
+    return true;
+  }
+
+  release(deviceId: string): void {
+    const held = this.#held.get(deviceId) ?? 0;
+    if (held <= 1) this.#held.delete(deviceId);
+    else this.#held.set(deviceId, held - 1);
+  }
+}

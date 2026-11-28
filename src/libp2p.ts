@@ -16,7 +16,7 @@ import { peerIdFromString } from '@libp2p/peer-id';
 import type { Stream, MessageStream } from '@libp2p/interface';
 import { assertGateReady, type BeaconGate } from './gate.js';
 import { checkConnection } from './gate.js';
-import { checkAdmission, type AdmissionRegistry } from './admission.js';
+import { checkAdmission, DeviceBudgets, type AdmissionRegistry } from './admission.js';
 import { Gateway } from './gateway.js';
 import { pipeDuplex, type Duplex } from './relay.js';
 
@@ -42,6 +42,8 @@ export interface BeaconNodeConfig {
   readonly handshakeTimeoutMs?: number;
   /** D-213: deadline for dialing the target peer. Default 10s. */
   readonly dialTimeoutMs?: number;
+  /** D-208: per-device concurrent-connection budget. Absent = unlimited (back-compat). */
+  readonly budgets?: DeviceBudgets;
 }
 
 export interface BeaconHandshake {
@@ -197,6 +199,13 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
     return;
   }
 
+  // D-208: per-device connection budget — over budget is refused with the same
+  // silent nonexistence as any other refusal.
+  if (config.budgets && !config.budgets.tryAcquire(requestorPeerId)) {
+    stream.abort(new Error('refused'));
+    return;
+  }
+
   const targetPeer = peerIdFromString(handshake.target);
   const targetDuplex = await withDialTimeout(() => config.gate.dialTarget(targetPeer.toString()), config.dialTimeoutMs);
 
@@ -204,8 +213,13 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
   // S4 KNOWN STUB: in gateway mode `outcome.record` is created above but NEVER accounted —
   // this pipe bypasses gateway.account()/close() entirely. See Gateway class doc for the
   // wake-up conditions. Do not enable gateway mode until S4 is landed.
-  void pipeDuplex({ readable: rest, writable: targetDuplex.writable }, targetDuplex);
-  void pipeDuplex(targetDuplex, streamDuplex);
+  // D-208: the requestor holds a budget slot for the whole pipe lifetime; it is
+  // released when BOTH pipes settle (either direction ending frees the relay).
+  const piped = Promise.allSettled([
+    pipeDuplex({ readable: rest, writable: targetDuplex.writable }, targetDuplex),
+    pipeDuplex(targetDuplex, streamDuplex),
+  ]);
+  void piped.finally(() => config.budgets?.release(requestorPeerId));
 }
 
 /**
