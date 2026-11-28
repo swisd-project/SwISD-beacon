@@ -10,22 +10,22 @@
 
 ## 1. Purpose and scope
 
-Governs `15_swisd-beacon`: the beacon library (dumb relay by default, flag-gated smart gateway) for SwISD device networking. Planned domain — repo is scaffold only. Does not govern 12/13/14 or other folders; SwISD-wide shared laws are owned by core's gospel — this domain points, never copies.
+Governs `15_swisd-beacon`: the beacon library (dumb relay by default, flag-gated smart gateway) for SwISD device networking. Runnable: library + CLI (`bin/swisd-beacon.ts`), relay mode live; gateway mode OFF until S4 (see BACKLOG). Does not govern 12/13/14 or other folders; SwISD-wide shared laws are owned by core's gospel — this domain points, never copies.
 
 ## 2. Project goal
 
-SwISD-Beacon connects end devices to a trusted swarm: relay mode (ciphertext-only passthrough), gateway mode (flag: terminate + re-encrypt, per-device ACLs, usage accounting), mDNS LAN advertise, trusted-swarm gate. What it is not: a UI, and not a P2P layer of its own — it depends on network (core gospel D-003).
+SwISD-Beacon connects end devices to a trusted swarm: relay mode (ciphertext-only passthrough), gateway mode (flag: terminate + re-encrypt, per-device ACLs, usage accounting), mDNS LAN advertise behind the `lan` flag (default off), trusted-swarm gate. What it is not: a UI, and not a P2P layer of its own — it depends on network (core gospel D-003).
 
 ## 3. Document map
 
 | File | Domain | Read when |
 | --- | --- | --- |
 | `GOSPEL.md` | Beacon-domain law + pointers to the shared SwISD laws in 12_swisd-core/mcp/GOSPEL.md | Always first. |
-| `GUIDE.md` | Architecture: stack, layout, module conventions | Before adding or changing modules. |
-| `FILETREE.md` | Target tree: paths, module boundaries, naming | Before creating/moving files; diff after large changes. |
-| `BACKLOG.md` | Work: phases, tasks, state | Before starting any task; record state while working. |
+| `GUIDE.md` | Architecture: stack, layout, run/CLI recipes | Before adding or changing modules. |
+| `FILETREE.md` | Actual tree: paths, module boundaries, naming | Before creating/moving files; diff after large changes. |
+| `BACKLOG.md` | Work: tasks, state, open questions | Before starting any task; record state while working. |
 | `TODO.md` | One-line pointer to BACKLOG | Never — go straight to BACKLOG. |
-| `../12_swisd-core/mcp/GOSPEL.md` | SwISD-wide law (keys, ledger integrity, dependency direction, test harness, README style) | Whenever a shared law matters. |
+| `../12_swisd-core/mcp/GOSPEL.md` | SwISD-wide law (keys, ledger integrity, dependency direction, test harness, README style, ops skin D-006) | Whenever a shared law matters. |
 
 ## 4. AI workflow
 
@@ -38,6 +38,7 @@ SwISD-Beacon connects end devices to a trusted swarm: relay mode (ciphertext-onl
 - Do: depend on network (core gospel D-003). Don't: restate shared laws here.
 - Do: node:test + tsx tests for new code (core gospel D-004). Don't: add test dependencies.
 - Do: honor the hard law — no trusted swarm, no boot (GOSPEL). Don't: hardcode paths outside FILETREE.
+- Don't: enable gateway mode until S4 lands (BACKLOG).
 
 ## 6. Conflict resolution
 
@@ -54,9 +55,12 @@ After a major change, the agent proposes an update to the relevant document; the
 | Ledger key format, ledger integrity | 12_swisd-core GOSPEL D-001/D-002 |
 | Dependency direction | 12_swisd-core GOSPEL D-003 |
 | Test harness, README style | 12_swisd-core GOSPEL D-004/D-005 |
-| Trusted-swarm gate, relay/gateway modes | GOSPEL; module layout in FILETREE |
+| Ops skin (systemd units) | 12_swisd-core GOSPEL D-006 — beacon unit is a scoped exception (owner-resolved) |
+| Trusted-swarm gate, relay/gateway modes, D-b1…D-b5 drafts | GOSPEL; paths in FILETREE |
 
 ## 9. Pending reminders
 
-- Whole of beacon mode C is open — BACKLOG is the single list (TODO.md points there).
-- FILETREE is a planned tree; diff against reality once the scaffold lands.
+- S4 gateway accounting stub — BACKLOG.
+- TrustRegistry upgrade path — BACKLOG.
+- D-006 boundary RESOLVED (owner): beacon keeps its own hardened systemd unit — scoped exception to core D-006.
+- Gospel D-b1…D-b5 drafts await owner D-number approval — GOSPEL/BACKLOG.

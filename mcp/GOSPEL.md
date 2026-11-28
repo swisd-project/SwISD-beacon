@@ -8,17 +8,41 @@
 
 # SwISD-Beacon gospel
 
-Shared SwISD laws live canonically in `../12_swisd-core/mcp/GOSPEL.md` (D-001…D-005). Pointers only:
+Shared SwISD laws live canonically in `../12_swisd-core/mcp/GOSPEL.md` (D-001…D-006). Pointers only:
 
+- Ledger swarm ID format 0x + 64 hex — core gospel D-001.
 - Dependency direction: beacon → network → core, never the reverse — core gospel D-003.
 - Tests: node:test + tsx only, zero new test dependencies — core gospel D-004.
 - READMEs dry — core gospel D-005.
-- Module/protocol hash verification — the SwISD-wide law (core gospel D-001/D-002 domain).
+- Ops skin in core (systemd units) — core gospel D-006. SCOPED EXCEPTION (owner-resolved 2026-11-27): the beacon keeps its own hardened systemd unit — `setup` prints it — beacon-specific containment, scoped to this domain.
 
-Domain decisions
+## Locked decisions
 
-- HARD LAW: beacon requires a trusted swarm. No swarm ID + TrustRegistry = beacon does not exist; refuse to boot. For anything but the trusted swarm the beacon is silent nonexistence.
+- HARD LAW: beacon requires a trusted swarm. No swarm ID + trusted-peer predicate = beacon does not exist; refuse to boot (enforced: `assertGateReady`, `validateConfig`). For anything but the trusted swarm the beacon is silent nonexistence.
 - Design decision C: mode-switched. Dumb relay by default; smart gateway behind a flag.
 - Dumb relay mode never terminates encryption — end-to-end Noise passes through, beacon sees ciphertext only.
-- Gateway mode (flag): validates trust against swarm IDs + TrustRegistry before relaying; terminates and re-encrypts; per-device ACLs; usage accounting.
-- LAN mode advertises over mDNS like the Pis already do; discovery filtered by swarm ID.
+- Gateway mode (flag): terminates and re-encrypts; per-device ACLs; usage accounting. STATUS: OFF until S4 lands (known stub — see Gateway class doc, src/gateway.ts). Do not enable.
+- LAN mode advertises over mDNS; discovery filtered by swarm ID. DEFAULT OFF — behind the `lan` config flag (see D-b4 draft).
+
+## Domain decisions (D-201… — beacon's own scheme)
+
+Scheme note: core owns D-001…D-006; 13_swisd-network numbers its own D-101…; this domain numbers its own D-201… to keep namespaces apart. Detail home is `specs/beacon-hardening-design-2026-11-28.md` — pointers only, no copies.
+
+- D-201: Public-edge beacon is UNTRUSTED — relay mode only, ciphertext-only; it never terminates content TLS. Gateway mode forbidden on the public edge host. Spec §2.
+- D-202: Content is end-to-end TLS with mTLS (dev machine ↔ Pi-side endpoint); beacon compromise yields ciphertext only. Spec §2, §5.
+- D-203: Admission keys are a separate door from content: per-device keys, proof-of-key (HMAC challenge / PSK envelope) at handshake; beacon holds verifier hashes only. Spec §4.1.
+- D-204: Keys minted on the offline GPU box, distributed out-of-band; per-device keys = individual revocation. Spec §4.1.
+- D-205: Rejected keys, unknown swarms, untrusted peers → silent nonexistence (abort/drop), never a clean close or error page. Extends the D-b3 hard law to the admission layer. Spec §3, §4.1.
+- D-206: Beacon systemd hardening profile: DynamicUser, NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp, empty CapabilityBoundingSet, RestrictAddressFamilies=AF_INET/6/UNIX, LoadCredential for identity key; admin/API binds 127.0.0.1 or tailnet only, never 0.0.0.0. Scoped exception to core D-006 (owner-resolved). Spec §4.3.
+- D-207: Signed releases only (core sign-release.ts + OTA pipeline); verification on boot; unsigned = refuse to boot. Spec §4.4.
+- D-208: Rate limiting at the reverse proxy / nftables layer in front of the relay, not in the beacon process; per-device budgets use the Gateway UsageRecord accounting pattern at admission. Spec §4.2.
+- D-209: Key rotation = out-of-band mint → verifier add → revoke old; overlap allowed; no content re-keying. Spec §6.
+- D-210: Real-tailnet/domain integration test and Pi boot test of the systemd profile deferred to deployment; unit tests are the shipped gate. Spec §7.
+
+## Draft decisions — pending owner approval (D numbers not yet assigned)
+
+- [DRAFT D-b1] Admission identity = noise-verified connection peer ONLY. Handshake `peerId` is self-declared, never consulted (enforced: src/libp2p.ts `handleBeaconStream`).
+- [DRAFT D-b2] Handshake line hard-capped at 4 KB; beyond = stream abort (memory-DoS defense; enforced: `HANDSHAKE_MAX_BYTES`).
+- [DRAFT D-b3] Refused peers get `stream.abort()` — true silent nonexistence, never a clean close (a clean close reveals a beacon exists). Enforced in src/libp2p.ts; the transport-agnostic `relay.ts` refusal path still closes — law is scoped to the libp2p surface.
+- [DRAFT D-b4] mDNS LAN advertise behind `lan` config flag, DEFAULT OFF.
+- [DRAFT D-b5] Standalone trust source = config allowlist (`trustedPeers`, base58 shape-validated: Qm…/12D3KooW…). The gate takes a predicate; a live TrustRegistry (13_swisd-network/src/peer/trust.ts) can replace it. Upgrade path noted, not implemented.
