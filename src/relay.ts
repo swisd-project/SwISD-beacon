@@ -84,8 +84,8 @@ export async function pipeDuplex(from: Duplex, to: Duplex): Promise<void> {
       await writer.write(result.value);
     }
     await writer.close();
-  } catch {
-    try { await writer.abort(); } catch { /* connection already dead */ }
+  } catch (err) {
+    try { await writer.abort(err instanceof Error ? err : new Error(String(err))); } catch { /* connection already dead */ }
   } finally {
     reader.releaseLock();
   }

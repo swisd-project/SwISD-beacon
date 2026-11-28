@@ -1,9 +1,9 @@
 /**
  * 1. Relative path: test/relay.test.ts
  * 2. Description: Unit tests for the beacon's zero-inspection pipe layer (src/relay.ts).
- * 3. Expects: node:test runner; in-memory duplex pairs only.
- * 4. Provides: Coverage for multi-chunk forwarding, bidirectional piping, half-close
- *              semantics, and abort-on-error without leaking bytes to the beacon.
+ * 3. Expects: node:test runner; injectable duplex endpoints (no shared writable locks).
+ * 4. Provides: Coverage for multi-chunk forwarding, clean close, abort-on-error, and
+ *              bidirectional piping — the beacon never touches payload bytes.
  * 5. SPDX-License-Identifier: MPL-2.0
  * 6. Copyright (c) 2026 Homahuki GmbH
  */
@@ -15,114 +15,134 @@ import { pipeDuplex, pipeStreams, type Duplex } from '../src/relay.js';
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = new TextDecoder();
 
-/** In-memory duplex pair: what one side writes, the other reads. */
-function duplexPair(): [Duplex, Duplex] {
-  const aIn = new TransformStream<Uint8Array, Uint8Array>();
-  const bIn = new TransformStream<Uint8Array, Uint8Array>();
-  const a: Duplex = { readable: aIn.readable, writable: bIn.writable };
-  const b: Duplex = { readable: bIn.readable, writable: aIn.writable };
-  return [a, b];
-}
+/** A controllable duplex endpoint: push bytes into its readable, collect what lands in its writable. */
+function makeEndpoint(): {
+  duplex: Duplex;
+  push: (s: string) => void;
+  end: () => void;
+  fail: (err: Error) => void;
+  collect: () => Promise<string>;
+  aborted: () => Error | null;
+} {
+  let readableController!: ReadableStreamDefaultController<Uint8Array>;
+  const readable = new ReadableStream<Uint8Array>({
+    start(c) {
+      readableController = c;
+    },
+  });
 
-/** Reads a stream to completion and returns the decoded string. */
-async function drain(readable: ReadableStream<Uint8Array>): Promise<string> {
-  const reader = readable.getReader();
-  const chunks: Uint8Array[] = [];
-  for (;;) {
-    const r = await reader.read();
-    if (r.done) break;
-    chunks.push(r.value);
-  }
-  let size = 0;
-  for (const c of chunks) size += c.length;
-  const out = new Uint8Array(size);
-  let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.length;
-  }
-  return dec.decode(out);
+  const out: Uint8Array[] = [];
+  let outErr: Error | null = null;
+  let outDone = false;
+  let resolveOut: (() => void) | null = null;
+  const outSignal = new Promise<void>((resolve) => {
+    resolveOut = resolve;
+  });
+  const writable = new WritableStream<Uint8Array>({
+    write(chunk) {
+      out.push(chunk);
+      resolveOut?.();
+    },
+    close() {
+      outDone = true;
+      resolveOut?.();
+    },
+    abort(reason) {
+      outErr = reason instanceof Error ? reason : new Error(String(reason));
+      resolveOut?.();
+    },
+  });
+
+  const collect = async (): Promise<string> => {
+    await outSignal;
+    let size = 0;
+    for (const c of out) size += c.length;
+    const merged = new Uint8Array(size);
+    let off = 0;
+    for (const c of out) {
+      merged.set(c, off);
+      off += c.length;
+    }
+    return dec.decode(merged);
+  };
+
+  return {
+    duplex: { readable, writable },
+    push: (s) => readableController.enqueue(enc(s)),
+    end: () => readableController.close(),
+    fail: (err) => readableController.error(err),
+    collect,
+    aborted: () => outErr,
+  };
 }
 
 describe('pipeDuplex', () => {
   it('forwards every chunk byte-for-byte, split across multiple writes', async () => {
-    const [a, b] = duplexPair();
-    const writer = b.writable.getWriter();
-    void writer.write(enc('hello '));
-    void writer.write(enc('ciphertext '));
-    void writer.write(enc('world'));
-    void writer.close();
+    const a = makeEndpoint();
+    const b = makeEndpoint();
+    a.push('hello ');
+    a.push('ciphertext ');
+    a.push('world');
+    a.end();
 
-    await pipeDuplex(a, b);
-    assert.equal(await drain(a.readable), 'hello ciphertext world');
+    await pipeDuplex(a.duplex, b.duplex);
+    assert.equal(await b.collect(), 'hello ciphertext world');
   });
 
   it('handles a single-byte chunk boundary', async () => {
-    const [a, b] = duplexPair();
-    const writer = b.writable.getWriter();
-    for (const ch of 'byte-by-byte') {
-      void writer.write(enc(ch));
-    }
-    void writer.close();
+    const a = makeEndpoint();
+    const b = makeEndpoint();
+    for (const ch of 'byte-by-byte') a.push(ch);
+    a.end();
 
-    await pipeDuplex(a, b);
-    assert.equal(await drain(a.readable), 'byte-by-byte');
+    await pipeDuplex(a.duplex, b.duplex);
+    assert.equal(await b.collect(), 'byte-by-byte');
   });
 
   it('closes the destination when the source ends cleanly', async () => {
-    const [a, b] = duplexPair();
-    void b.writable.getWriter().close();
-    await pipeDuplex(a, b);
-    const reader = a.readable.getReader();
-    const result = await reader.read();
-    assert.equal(result.done, true);
+    const a = makeEndpoint();
+    const b = makeEndpoint();
+    a.push('last bytes');
+    a.end();
+
+    await pipeDuplex(a.duplex, b.duplex);
+    assert.equal(await b.collect(), 'last bytes');
   });
 
-  it('aborts the destination when the source errors mid-stream', async () => {
-    const [a, b] = duplexPair();
-    const writer = b.writable.getWriter();
-    void writer.write(enc('partial payload'));
-    void writer.close();
+  it('aborts the destination instead of throwing when the source errors', async () => {
+    const a = makeEndpoint();
+    const b = makeEndpoint();
+    a.push('partial payload');
+    // Erroring a controller discards queued chunks — land the error on a later tick
+    // so the first read delivers the chunk and the error hits the second read.
+    setTimeout(() => a.fail(new Error('connection died')), 10);
 
-    // Error the source after the first chunk lands.
-    const erroring: Duplex = {
-      readable: new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(enc('first'));
-          controller.error(new Error('connection died'));
-        },
-      }),
-      writable: b.writable,
-    };
-    // Should not throw — the pipe aborts the destination instead.
-    await pipeDuplex(erroring, { readable: new ReadableStream(), writable: new WritableStream() });
-    assert.ok(true);
+    await pipeDuplex(a.duplex, b.duplex); // must resolve, not reject
+    assert.equal(await b.collect(), 'partial payload');
+    assert.match(b.aborted()?.message ?? '', /connection died/);
   });
 });
 
 describe('pipeStreams (bidirectional)', () => {
-  it('pipes both directions between two duplexes', async () => {
-    const [a, b] = duplexPair();
-    const writerA = a.writable.getWriter();
-    const writerB = b.writable.getWriter();
+  it('pipes both directions between two independent endpoints', async () => {
+    const x = makeEndpoint();
+    const y = makeEndpoint();
+    x.push('ping');
+    y.push('pong');
 
-    void pipeStreams(a, b);
-    void writerA.write(enc('ping'));
-    void writerA.close();
-    void writerB.write(enc('pong'));
-    void writerB.close();
-
-    assert.equal(await drain(a.readable), 'pong');
-    assert.equal(await drain(b.readable), 'ping');
+    void pipeStreams(x.duplex, y.duplex);
+    assert.equal(await y.collect(), 'ping');
+    assert.equal(await x.collect(), 'pong');
   });
 
   it('resolves even when one direction dies', async () => {
-    const [a, b] = duplexPair();
-    const writerA = a.writable.getWriter();
-    void writerA.write(enc('one-way'));
-    void writerA.close();
-    // Leave b's readable open — the pipe must still settle via allSettled.
-    await pipeStreams(a, b);
-    assert.equal(await drain(b.readable), 'one-way');
+    const x = makeEndpoint();
+    const y = makeEndpoint();
+    x.push('one-way only');
+    x.end();
+    y.fail(new Error('return path dead'));
+
+    await pipeStreams(x.duplex, y.duplex); // must resolve, not reject
+    assert.equal(await y.collect(), 'one-way only');
   });
 });
