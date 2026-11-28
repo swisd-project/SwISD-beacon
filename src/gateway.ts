@@ -32,6 +32,26 @@ export interface GatewayOutcome {
   readonly record: UsageRecord | null;
 }
 
+/**
+ * Gateway mode (flag-gated) — terminate, validate trust, re-encrypt, per-device ACLs, usage accounting.
+ *
+ * KNOWN STUB — S4, deferred by owner decision (maximum-security posture = relay mode).
+ * WHY deferred: (1) gateway mode is OFF in current deployments, and the dumb relay is
+ * forbidden from byte inspection by its own law — accounting can't honestly exist there;
+ * (2) the fix is design work, not a patch — a per-chunk counting hook through the pipe
+ * plus record lifecycle on every exit path (close AND error/abort); (3) a stub reporting
+ * "0 bytes relayed, never ended" misleads incident response more than no telemetry would.
+ *
+ * IT BECOMES REAL WORK the moment ANY of these holds:
+ *  1. A named deployment requires gateway mode (terminating beacon, per-device ACLs) —
+ *     then S4 is a prerequisite, not an improvement.
+ *  2. Gateway usage must be metered or billed (usage accounting becomes a product term).
+ *  3. Incident-response policy requires per-connection telemetry on the terminating path.
+ *  4. A live TrustRegistry replaces the config allowlist AND gateway ACLs move to it —
+ *     touching this surface anyway is the cheapest moment to land S4.
+ *
+ * Until then: relay mode only. Do not enable gateway mode in any config.
+ */
 export class Gateway {
   private readonly records: UsageRecord[] = [];
 
@@ -58,6 +78,13 @@ export class Gateway {
     this.records.push(record);
     return { admitted: true, reason: '', record };
   }
+
+  // KNOWN STUB — S4 (see the class doc above for the wake-up conditions).
+  // account()/close() below are correct in isolation and TESTED in isolation, but
+  // NOTHING calls them from a live pipe: libp2p.ts hands the admitted stream to
+  // pipeDuplex() directly, so every UsageRecord stays at 0 bytes with endedAt
+  // never set. Gateway mode must stay OFF until this is real work — a stub that
+  // reports "0 bytes, never ended" is worse than no telemetry during an incident.
 
   /** Accounting: call on every chunk moved through the gateway (gateway mode inspects; relay mode never does). */
   public account(record: UsageRecord, bytes: number): void {

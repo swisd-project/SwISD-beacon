@@ -9,3 +9,5 @@ export * from './gate.js';
 export * from './relay.js';
 export * from './gateway.js';
 export * from './client.js';
+export * from './config.js';
+export * from './boot.js';

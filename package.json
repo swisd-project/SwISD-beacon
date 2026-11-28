@@ -20,10 +20,16 @@
 		"./relay": "./dist/relay.js",
 		"./*": "./dist/*"
 	},
+	"bin": {
+		"swisd-beacon": "./bin/swisd-beacon.ts"
+	},
 	"scripts": {
 		"build": "tsc",
 		"clean": "rm -rf dist",
-		"test": "node --import tsx --test test/*.test.ts"
+		"test": "node --import tsx --test test/*.test.ts",
+		"audit": "npm audit --audit-level=moderate",
+		"setup": "tsx bin/swisd-beacon.ts setup",
+		"start": "tsx bin/swisd-beacon.ts start"
 	},
 	"repository": {
 		"type": "git",

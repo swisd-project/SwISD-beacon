@@ -27,8 +27,19 @@ npm run clean
 - `src/gateway.ts` — gateway mode: ACL enforcement, usage records.
 - `src/client.ts` — end-device client contract: connect via beacon to a target.
 - `src/libp2p.ts` — libp2p binding: TCP + mDNS + noise/yamux, protocol `/swisd/beacon/1.0.0`, newline-JSON handshake.
+- `src/config.ts` — config load/validate (`swarmId`, `mode`, `listenPort`, `trustedPeers`, `lan`).
+- `src/boot.ts` — `startBeacon(config)`.
 
-Tests: `test/beacon.test.ts`, `test/relay.test.ts`, `test/libp2p.test.ts` (node:test + tsx, per core gospel D-004).
+## Run
+
+```sh
+npm run setup   # writes ./beacon.config.json + prints hardened systemd unit
+npm start       # boots the beacon (config: --config <path> | BEACON_CONFIG | ./beacon.config.json)
+```
+
+Gateway mode is OFF until S4 lands (see src/gateway.ts class doc).
+
+Tests: `test/beacon.test.ts`, `test/relay.test.ts`, `test/libp2p.test.ts`, `test/boot.test.ts` (node:test + tsx, per core gospel D-004).
 
 ## Governance
 
