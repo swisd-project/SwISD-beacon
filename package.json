@@ -44,8 +44,8 @@
 		"@libp2p/tcp": "11.0.29",
 		"@multiformats/multiaddr": "^13.0.0",
 		"libp2p": "3.3.9",
-		"swisd-core": "file:../12_swisd-core",
-		"swisd-network": "file:../13_swisd-network"
+		"swisd-core": "file:../SwISD-core",
+		"swisd-network": "file:../SwISD-network"
 	},
 	"devDependencies": {
 		"@types/node": "24.13.3",
