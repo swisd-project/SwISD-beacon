@@ -65,7 +65,9 @@ export class AdmissionRegistry {
 /**
  * Admission = gate verdict AND key verdict (both must pass; keys are an ADDITIONAL
  * door, never a replacement for swarm trust — D-203). No registry configured =
- * gate verdict only (back-compat).
+ * gate verdict only (back-compat). `target`, when given, is admission-checked
+ * against the gate like the requestor — the beacon dials only trusted swarm
+ * members (D-212, audit #3).
  */
 export function checkAdmission(
   registry: AdmissionRegistry | undefined,
@@ -73,9 +75,15 @@ export function checkAdmission(
   peerSwarmId: string | undefined,
   peerId: string,
   presentedKey?: string,
+  target?: string,
 ): GateVerdict {
   const gateVerdict = checkConnection(gate, peerSwarmId, peerId);
   if (!gateVerdict.admitted) return gateVerdict;
+  // D-212: the beacon dials only trusted swarm members — the target is admission-checked
+  // like the requestor, before any dial exists.
+  if (target !== undefined && !gate.isTrustedPeer(target)) {
+    return { admitted: false, reason: 'untrusted-target' };
+  }
   if (registry === undefined) return { admitted: true, reason: '' };
   if (presentedKey === undefined || !registry.admit(peerId, presentedKey)) {
     return { admitted: false, reason: 'unknown-key' };

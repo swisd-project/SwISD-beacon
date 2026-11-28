@@ -150,6 +150,7 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
       handshake.swarmId,
       requestorPeerId,
       handshake.auth?.keyId === requestorPeerId ? handshake.auth.key : undefined,
+      handshake.target, // D-212: the dial target must be gate-trusted, not just dialable
     );
     admitted = verdict.admitted;
   }
