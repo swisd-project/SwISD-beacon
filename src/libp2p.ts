@@ -6,6 +6,7 @@
 // 5. SPDX-License-Identifier: MPL-2.0
 // 6. Copyright (c) 2026 Homahuki GmbH
 
+import { createHash } from 'node:crypto';
 import { createLibp2p, type Libp2p } from 'libp2p';
 import { tcp } from '@libp2p/tcp';
 import { mdns } from '@libp2p/mdns';
@@ -64,22 +65,38 @@ export interface BeaconNode {
   stop(): Promise<void>;
 }
 
-/** Adapts a libp2p v3 MessageStream to the transport-agnostic Duplex contract. */
+/**
+ * Adapts a libp2p v3 MessageStream to the transport-agnostic Duplex contract.
+ * D-216: pull-based — each consumer read performs exactly ONE iterator.next();
+ * the transport is never read ahead of demand, so a stalled consumer applies
+ * true backpressure (no unbounded controller buffering).
+ */
 export function messageStreamToDuplex(stream: MessageStream): Duplex {
-  const readable = new ReadableStream<Uint8Array>({
-    start(controller) {
-      void (async () => {
+  const iterator = stream[Symbol.asyncIterator]();
+  // highWaterMark 0: pull fires ONLY on consumer demand — exactly one
+  // iterator.next() per read, no speculative transport reads (D-216).
+  const readable = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
         try {
-          for await (const chunk of stream) {
-            controller.enqueue(chunk instanceof Uint8Array ? chunk : chunk.subarray());
-          }
-          controller.close();
+          const { done, value } = await iterator.next();
+          if (done) controller.close();
+          else controller.enqueue(value instanceof Uint8Array ? value : value.subarray());
         } catch (err) {
           controller.error(err);
         }
-      })();
+      },
+      cancel(reason) {
+        // Consumer walked away: tear the transport down — never keep it pumping into the void.
+        try {
+          void iterator.return?.(undefined);
+        } catch {
+          stream.abort(reason instanceof Error ? reason : new Error(String(reason)));
+        }
+      },
     },
-  });
+    { highWaterMark: 0 },
+  );
 
   const writable = new WritableStream<Uint8Array>({
     async write(chunk) {
@@ -126,7 +143,9 @@ export async function createBeaconNode(config: BeaconNodeConfig): Promise<Beacon
 
   node.handle(BEACON_PROTOCOL, (stream, connection) => {
     void handleBeaconStream(stream, connection.remotePeer.toString(), config).catch((err) => {
-      console.error('[beacon] handler failed:', err);
+      // D-214 log hygiene: fixed string + error-name + sha256 digest only —
+      // raw attacker-influenced error text never enters the journal.
+      logHandlerFailure(err);
       stream.abort(new Error('beacon stream handler failed'));
     });
   });
@@ -185,6 +204,19 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
   void pipeDuplex(targetDuplex, streamDuplex);
 }
 
+/**
+ * D-214 log hygiene: the journal carries a fixed string, the error NAME, and a
+ * 12-hex sha256 digest of the message — never attacker-controlled bytes.
+ * Refusals are silent (handled by the admission path); this is only for
+ * UNEXPECTED handler failures.
+ */
+export function logHandlerFailure(err: unknown): void {
+  const name = err instanceof Error ? err.name : 'Error';
+  const msg = err instanceof Error ? err.message : String(err);
+  const digest = createHash('sha256').update(msg).digest('hex').slice(0, 12);
+  console.error(`[beacon] handler failed: ${name} sha256:${digest}`);
+}
+
 export const HANDSHAKE_DEFAULT_TIMEOUT_MS = 10_000;
 export const DIAL_DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -221,7 +253,7 @@ const HANDSHAKE_MAX_BYTES = 4096;
  * When timeoutMs is set (D-213), the WHOLE handshake read is raced against one deadline; on expiry the
  * reader is cancelled so a slow-drip peer cannot keep the pump alive after the promise has rejected.
  */
-async function readHandshake(source: ReadableStream<Uint8Array>, timeoutMs?: number): Promise<{ handshake: BeaconHandshake; rest: ReadableStream<Uint8Array> }> {
+export async function readHandshake(source: ReadableStream<Uint8Array>, timeoutMs?: number): Promise<{ handshake: BeaconHandshake; rest: ReadableStream<Uint8Array> }> {
   const reader = source.getReader();
   let deadline: Promise<never> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -267,20 +299,17 @@ async function readHandshake(source: ReadableStream<Uint8Array>, timeoutMs?: num
     // `chunks` is the complete handshake line (newline excluded by the split above).
     const handshake = JSON.parse(new TextDecoder().decode(concat(chunks))) as BeaconHandshake;
 
+    // D-216: pull-based bridge over the SAME reader — each consumer pull performs
+    // exactly one reader.read(); no speculative pump runs ahead of demand.
     const rest = new ReadableStream<Uint8Array>({
       start(controller) {
         if (restBytes.length > 0) controller.enqueue(restBytes);
-        const pump = (): void => {
-          reader.read().then((r) => {
-            if (r.done) {
-              controller.close();
-              return;
-            }
-            controller.enqueue(r.value);
-            pump();
-          }, (err) => controller.error(err));
-        };
-        pump();
+      },
+      pull(controller) {
+        reader.read().then((r) => {
+          if (r.done) controller.close();
+          else controller.enqueue(r.value);
+        }, (err) => controller.error(err));
       },
     });
 
