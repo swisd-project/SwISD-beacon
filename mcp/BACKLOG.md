@@ -25,7 +25,7 @@ State markers (standard §3): `[ ]` open · `[~]` under development · `[x]` don
 - [ ] Re-test D-b1…D-b5 draft decisions later — fresh-eyes review of the five security drafts (noise-verified admission identity, 4 KB handshake cap, abort-on-refusal, LAN default off, config-allowlist trust) before owner locks them as gospel. DRAFTs remain in mcp/GOSPEL.md, approval deferred.
 
 ## Hardening implementation (spec: specs/beacon-hardening-design-2026-11-28.md; decisions D-201…D-210 in GOSPEL.md)
-- [ ] Admission key layer (D-203, D-204): per-device keys; handshake gains admission field — HMAC challenge / PSK envelope, no key material on the wire; verifier (salted hash) storage on beacon, never plaintext; rejection → silent `stream.abort()` (extends D-b3); extends `checkConnection`, does not replace D-b1 predicates. Unit tests: valid admitted, rejected/revoked silent drop, no plaintext at rest, challenge-replay rejected.
+- [ ] Admission key layer (D-203, D-204): per-device keys; handshake carries the admission key as bearer presentation over the noise-encrypted transport (scope per D-211 — existing implementation 7ed0e60 stands, no PAKE); verifier (salted hash) storage on beacon, never plaintext; rejection → silent `stream.abort()` (extends D-b3); extends `checkConnection`, does not replace D-b1 predicates. Unit tests: valid admitted, rejected/revoked silent drop, no plaintext at rest, challenge-replay rejected.
 - [ ] Per-device budgets + rate limiting (D-208): connection limits at reverse-proxy/nftables layer, not in relay process; UsageRecord accounting pattern applied at admission; per-device concurrent cap + refill budget; over-budget → admission-time silent drop. Unit test: cap enforced at admission.
 - [ ] systemd hardening profile (D-206): hardened beacon unit per spec §4.3 (DynamicUser, NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp, empty CapabilityBoundingSet, RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX, LoadCredential for identity key); admin/API surfaces bind 127.0.0.1 or tailnet only — scope the `/ip4/0.0.0.0` listen in `createBeaconNode` or firewall to the single relay port; Restart=on-failure with backoff. `setup` prints the updated unit.
 - [ ] E2E mTLS posture wiring (D-202): dev machine ↔ Pi-side endpoint mutual TLS inside the relayed stream; beacon stays ciphertext-only (`pipeStreams` law unchanged); no content handling added at the beacon.
@@ -34,3 +34,8 @@ State markers (standard §3): `[ ]` open · `[~]` under development · `[x]` don
 - [ ] Deploy runbook (D-201, D-205, D-208): public-edge deployment steps — relay-mode-only unit, gateway OFF, firewall single port / default-deny, proxy/nftables rate limits, verifier provisioning; topology per spec §1 (GPU box LAN-only, Pi dials out, no inbound ports on Pi/LAN).
 - [ ] DEFERRED (D-210): Pi boot test of the systemd profile — needs real systemd + credentials on the target host; not hermetic, not CI-stable.
 - [ ] DEFERRED (D-210): E2E mTLS integration test with a real tailnet/domain over a real network — deferred to deployment.
+
+## Audit triage backlog (2026-11-28, recorded Low/Info — no tasks now)
+- [ ] LOW (audit #8): gateway UsageRecords unbounded — cap/prune needed if gateway mode ever ships (S4).
+- [ ] LOW (audit #10): `file:` deps + tsx in prod path — swap to built dist at release packaging.
+- [ ] INFO (audit #12): handshake accept/reject micro-timing tell — accept as residual; D-205 silence covers clean channels, timing not worth fixing.

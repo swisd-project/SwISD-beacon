@@ -38,6 +38,12 @@ Scheme note: core owns D-001…D-006; 13_swisd-network numbers its own D-101…;
 - D-208: Rate limiting at the reverse proxy / nftables layer in front of the relay, not in the beacon process; per-device budgets use the Gateway UsageRecord accounting pattern at admission. Spec §4.2.
 - D-209: Key rotation = out-of-band mint → verifier add → revoke old; overlap allowed; no content re-keying. Spec §6.
 - D-210: Real-tailnet/domain integration test and Pi boot test of the systemd profile deferred to deployment; unit tests are the shipped gate. Spec §7.
+- D-211 (audit triage 2026-11-28): PER-BEACON KEY SCOPE — each beacon's registry holds only its own verifiers; devices hold one key per beacon. No PAKE. Compromise of a beacon burns only that beacon's keys; revocable. Bearer key over noise-encrypted transport (commit 7ed0e60) STANDS with this scope note — no crypto rewrite. Hardening plan Amendment 1.
+- D-212 (audit triage 2026-11-28): TARGET VALIDATION — beacon dials only gate-trusted targets: `checkConnection`/admission verifies `gate.isTrustedPeer(target)` before `dialTarget`. The beacon keeps dialing targets (owner ruling); refusal reason 'untrusted-target', silent abort. Hardening plan Amendment 1, Task B2a.
+- D-213 (audit triage 2026-11-28): RESOURCE LIMITS — handshake read deadline (AbortController), connectionManager caps (maxIncomingConnections/maxIncomingPerPeer), yamux maxStreams cap, dial timeout on `dialTarget`, idle reaper/pipe timeout. The edge process must survive slow-loris without systemd. Hardening plan Amendment 1, Task B2b.
+- D-214 (audit triage 2026-11-28): LOG HYGIENE on the edge — fixed strings + hash/length of offending input only; never log raw peer-controlled content. Hardening plan Amendment 1, Task B2c.
+- D-215 (audit triage 2026-11-28): FAIL-CLOSED EDGE — `edge: true` config requires armed admission verifiers (absent/empty = config validation refuses boot); gateway mode forbidden on edge (D-201). No silent gate-only on the public edge. Hardening plan Amendment 1, Task B2d.
+- D-216 (audit triage 2026-11-28): BUFFER BOUNDS — transport adapters must be pull-based or bounded (messageStreamToDuplex, rest-pump); the backpressure claim must be true. Hardening plan Amendment 1, Task B2c.
 
 ## Draft decisions — pending owner approval (D numbers not yet assigned)
 

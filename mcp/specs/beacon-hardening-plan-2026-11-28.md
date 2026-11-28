@@ -568,3 +568,85 @@ WantedBy=multi-user.target
 - **Spec coverage:** §Components admission keys → B1/B2; budgets → B3; config/listen → B4; supply chain → B5; systemd → B6; runbook (mTLS, firewall, rotation, visibility) → B7; deferred → B8. D-201…D-210 all mapped; D-210 stays deferred by design.
 - **Known risk, flagged:** B5's signer-mirroring depends on core's delivery/identity API shape — the implementer must inspect `12_swisd-core/src/delivery/` and mirror the exact primitives; if core's API is private/unexported, surface that in the report rather than duplicating crypto code.
 - **Type consistency:** `DeviceVerifier {deviceId, verifier}` (B1) = config `admissionVerifiers` records (B4) = runbook persistence (B7). `checkAdmission` verdict reuses `GateVerdict` — no new verdict type. Handshake `auth` (B2) consumed only when `auth.keyId === connectionPeerId` — keyId is the deviceId, deviceId is the verified connection peer id.
+
+---
+
+## Amendment 1 (2026-11-28, audit triage)
+
+Owner triage of a security audit. B2 review verdict: PASS (commit-scope lesson recorded). B1/B2 code STANDS with per-beacon key scope (D-211): each beacon's registry holds only its own verifiers; devices hold one key per beacon; no PAKE; bearer key over noise-encrypted transport (7ed0e60) is the shipped scope. New laws: D-211…D-216 in GOSPEL.md. Findings #8/#10/#12 recorded as BACKLOG Low/Info.
+
+### Task B2a: Target validation (High, audit #3)
+
+**Files:**
+- Modify: `15_swisd-beacon/src/gate.ts` (or admission.ts), `15_swisd-beacon/src/libp2p.ts`
+- Test: `15_swisd-beacon/test/target-validation.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+```ts
+// test/target-validation.test.ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkAdmission } from '../src/admission.js';
+import { type BeaconGate } from '../src/gate.js';
+
+const gate: BeaconGate = {
+  swarmId: '0x' + 'a'.repeat(64),
+  isTrustedPeer: (id) => id === 'trusted-target',
+  dialTarget: async () => { throw new Error('not used here'); },
+};
+```
+
+- [ ] **Step 2: Implement** — extend `checkAdmission` to take `target: string`; after the requestor checks, verify `gate.isTrustedPeer(target)` — refusal reason `'untrusted-target'`, silent abort. `handleBeaconStream` passes `handshake.target` into the check BEFORE `dialTarget` is called.
+
+- [ ] **Step 3: Run it** — `npm test`; PASS (admitted requestor + untrusted target = refused; trusted target = passes).
+- [ ] **Step 4: Commit** — `git add src/gate.ts src/libp2p.ts test/target-validation.test.ts && git commit -m "Target validation: beacon dials only trusted swarm peers (D-212, audit #3)"`
+
+### Task B2b: Resource limits (High, audit #2)
+
+**Files:**
+- Modify: `15_swisd-beacon/src/libp2p.ts` (createLibp2p config + readHandshake), `15_swisd-beacon/src/relay.ts` (pipe timeout option)
+- Test: `15_swisd-beacon/test/resource-limits.test.ts`
+
+- [ ] **Step 1: Implement**
+  1. Handshake read deadline — wrap `readHandshake` in AbortController with configurable `handshakeTimeoutMs` (default 10_000); race `reader.read()` against the deadline; timeout = `stream.abort` (silent).
+  2. `createLibp2p` gains `connectionManager: { minConnections: 0, maxIncomingConnections: 64, maxIncomingPerPeer: 4 }` — check `@libp2p/interface` config field names against the installed version (inspect node_modules, adapt).
+  3. yamux: `yamux({ maxStreams: 32 })` if the installed API supports it (verify).
+  4. `dialTarget` race: config `dialTimeoutMs` default 10_000 — `Promise.race` against the dial; timeout = refusal + abort.
+- [ ] **Step 2: Test** — fake stream that drips bytes slowly → handshake times out and aborts; budget of concurrent handler invocations not exceeded (if testable at unit level).
+- [ ] **Step 3: Run it** — `npm test`; PASS.
+- [ ] **Step 4: Commit** — `git add src/libp2p.ts src/relay.ts test/resource-limits.test.ts && git commit -m "Resource limits: handshake deadline, connection caps, dial timeout (D-213, audit #2)"`
+
+### Task B2c: Backpressure + log hygiene (Medium, audit #4/#5)
+
+**Files:**
+- Modify: `15_swisd-beacon/src/libp2p.ts` (messageStreamToDuplex pull-based; rest-pump bounded; handler catch logging), `15_swisd-beacon/src/relay.ts` (abort not close)
+- Test: `15_swisd-beacon/test/backpressure.test.ts`
+
+- [ ] **Step 1: Implement**
+  1. `messageStreamToDuplex` readable becomes pull-based: use `pull(controller)` calling stream-related read on demand rather than `start()`-pump-everything (verify MessageStream semantics — if the transport pushes, implement a bounded queue of N=64 chunks with awaited drain).
+  2. rest-pump: bounded via the same pattern, or keep recursion but only after downstream read (state clearly what's possible with the API).
+  3. Handler catch: `console.error('[beacon] handler failed:', err instanceof Error ? err.name : 'error', hashOf(err.message))` — fixed prefix + sha256 hex of message (or just err.name + length), never raw message on the edge (D-214).
+  4. relay.ts `relayConnection` rejection: `writable.abort(...)` instead of close (D-205 alignment). Keep close() only if the Duplex contract lacks abort — check; if it lacks abort, add abort to the Duplex interface as optional and use when present.
+- [ ] **Step 2: Run it** — `npm test`; PASS.
+- [ ] **Step 3: Commit** — `git add src/libp2p.ts src/relay.ts test/backpressure.test.ts && git commit -m "Backpressure bounds + log hygiene + abort-not-close (D-214/D-216, audit #4/#5/#7)"`
+
+### Task B2d: Fail-closed edge config (Medium, audit #6)
+
+**Files:**
+- Modify: `15_swisd-beacon/src/config.ts`
+- Test: `15_swisd-beacon/test/config-edge.test.ts`
+
+- [ ] **Step 1: Implement** — `BeaconConfig` gains `edge?: boolean` (default false). `validateConfig`: when `edge === true` and `admissionVerifiers` absent/empty → hard error `'edge beacons require armed admission (D-215)'`; `edge === true` requires `mode === 'relay'` (gateway forbidden on edge — D-201). boot.ts is WIP sibling — coordinate: if uncommitted, only touch config.ts and note boot wiring as owed.
+- [ ] **Step 2: Run it** — `npm test`; PASS.
+- [ ] **Step 3: Commit** — `git add src/config.ts test/config-edge.test.ts && git commit -m "Fail-closed edge config: admission mandatory, relay-only (D-215)"`
+
+### Task B2e: Unit hardening completion (Low, audit #9 — in 12_swisd-core)
+
+**Files:**
+- Modify: `12_swisd-core/systemd/swisd-beacon.service`
+
+- [ ] **Step 1: Implement** — add `MemoryMax=512M`, `PrivateDevices=yes` (verify present), `ProtectClock=yes`, `ProtectHostname=yes`; add a comment that the beacon unit assumes the D-206 profile. Setup-written config gets mode 0600.
+- [ ] **Step 2: Commit (in 12_swisd-core)** — `git add systemd/swisd-beacon.service && git commit -m "Beacon unit: memory ceiling + sandbox completion (D-206/D-213)"`
+
+**Note:** B3/B4 config tasks must set `edge: true` in the reference config example.
