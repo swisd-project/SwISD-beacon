@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/FILETREE.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/FILETREE.md
 - Description: File tree of swisd-beacon — the single owner of all paths and module boundaries.
 - Input: The actual repository shape.
 - Output: The tree as it is.
@@ -11,7 +11,7 @@
 Actual tree (flat `src/`, verified 2026-11-27).
 
 ```
-15_swisd-beacon/
+12_SwISD-collection/SwISD-beacon/
 ├── src/
 │   ├── index.ts                 # barrel export (public surface)
 │   ├── config.ts                # BeaconConfig: load/validate/default (swarmId, mode, listenPort, trustedPeers, lan)

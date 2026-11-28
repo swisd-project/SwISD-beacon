@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/specs/beacon-hardening-plan-2026-11-28.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/specs/beacon-hardening-plan-2026-11-28.md
 - Description: Implementation plan for the beacon hardening spec (beacon-hardening-design-2026-11-28.md), bite-sized TDD tasks.
 - Input: The approved hardening spec; D-201…D-210 in GOSPEL.md; current beacon src (gate/relay/libp2p/config/boot).
 - Output: Task-by-task implementation; executed via subagent-driven-development or executing-plans.
@@ -26,8 +26,8 @@
 ### Task B1: Admission registry (verifiers only)
 
 **Files:**
-- Create: `15_swisd-beacon/src/admission.ts`
-- Test: `15_swisd-beacon/test/admission.test.ts`
+- Create: `12_SwISD-collection/SwISD-beacon/src/admission.ts`
+- Test: `12_SwISD-collection/SwISD-beacon/test/admission.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -149,9 +149,9 @@ export class AdmissionRegistry {
 ### Task B2: Handshake auth + relay-mode wiring
 
 **Files:**
-- Modify: `15_swisd-beacon/src/libp2p.ts` (BeaconHandshake, BeaconNodeConfig, handleBeaconStream)
-- Modify: `15_swisd-beacon/src/config.ts` (admission config)
-- Test: `15_swisd-beacon/test/handshake-admission.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/libp2p.ts` (BeaconHandshake, BeaconNodeConfig, handleBeaconStream)
+- Modify: `12_SwISD-collection/SwISD-beacon/src/config.ts` (admission config)
+- Test: `12_SwISD-collection/SwISD-beacon/test/handshake-admission.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -276,8 +276,8 @@ if (config.mode === 'gateway') {
 ### Task B3: Per-device connection budgets
 
 **Files:**
-- Modify: `15_swisd-beacon/src/admission.ts`
-- Test: `15_swisd-beacon/test/budgets.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/admission.ts`
+- Test: `12_SwISD-collection/SwISD-beacon/test/budgets.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -363,9 +363,9 @@ void piped.finally(() => config.budgets?.release(requestorPeerId));
 ### Task B4: Config admission + listenHost
 
 **Files:**
-- Modify: `15_swisd-beacon/src/config.ts`
-- Modify: `15_swisd-beacon/src/libp2p.ts` (use listenHost)
-- Test: `15_swisd-beacon/test/config-admission.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/config.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/libp2p.ts` (use listenHost)
+- Test: `12_SwISD-collection/SwISD-beacon/test/config-admission.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -441,8 +441,8 @@ addresses: { listen: [`/ip4/${config.listenHost ?? '0.0.0.0'}/tcp/${config.liste
 ### Task B5: Signed-release boot gate
 
 **Files:**
-- Modify: `15_swisd-beacon/src/boot.ts`
-- Test: `15_swisd-beacon/test/boot-release.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/boot.ts`
+- Test: `12_SwISD-collection/SwISD-beacon/test/boot-release.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -471,7 +471,7 @@ test('verifyReleaseManifest: tampered manifest = invalid', async () => {
 });
 ```
 
-ADAPT the signer minting to the API actually present in `@libp2p/crypto/keys` (the beacon already depends on it transitively via libp2p; if key generation needs `generateKeyPair('Ed25519')`, use that). The verification function must use the SAME ed25519 primitives as core's `sign-release.ts` (swisd-core delivery/identity) — inspect `12_swisd-core/src/delivery/` for the exact sign/verify calls and mirror them so the ops-skin signer and the beacon verifier agree. This mirroring is the point: one signer, two consumers.
+ADAPT the signer minting to the API actually present in `@libp2p/crypto/keys` (the beacon already depends on it transitively via libp2p; if key generation needs `generateKeyPair('Ed25519')`, use that). The verification function must use the SAME ed25519 primitives as core's `sign-release.ts` (swisd-core delivery/identity) — inspect `12_SwISD-collection/SwISD-core/src/delivery/` for the exact sign/verify calls and mirror them so the ops-skin signer and the beacon verifier agree. This mirroring is the point: one signer, two consumers.
 
 - [ ] **Step 2: Run it** — `npm test`; FAIL.
 - [ ] **Step 3: Implement** — new `src/release.ts`:
@@ -491,10 +491,10 @@ Plus the boot wiring in `boot.ts`: after config load, if a `release.json` + `rel
 - [ ] **Step 4: Run it** — `npm test`; PASS.
 - [ ] **Step 5: Commit** — `git add src/release.ts src/boot.ts src/config.ts test/boot-release.test.ts && git commit -m "Signed-release boot gate (D-207)"`
 
-### Task B6: Hardened systemd unit (in 12_swisd-core)
+### Task B6: Hardened systemd unit (in SwISD-core)
 
 **Files:**
-- Create: `12_swisd-core/systemd/swisd-beacon.service`
+- Create: `12_SwISD-collection/SwISD-core/systemd/swisd-beacon.service`
 
 - [ ] **Step 1: Write the unit** (ops skin lives in core per D-006; no unit tests — validated at Pi deployment, D-210):
 
@@ -538,12 +538,12 @@ WantedBy=multi-user.target
 ```
 
 - [ ] **Step 2: Sanity** — `systemd-analyze verify` is unavailable cross-host; note in the runbook that the Pi boot test (D-210) validates it.
-- [ ] **Step 3: Commit (in 12_swisd-core)** — `git add systemd/swisd-beacon.service && git commit -m "Hardened beacon edge unit: zero caps, strict sandbox, credential fd (D-206)"`
+- [ ] **Step 3: Commit (in SwISD-core)** — `git add systemd/swisd-beacon.service && git commit -m "Hardened beacon edge unit: zero caps, strict sandbox, credential fd (D-206)"`
 
 ### Task B7: Deploy runbook (books — Murtle lane)
 
 **Files:**
-- Create: `15_swisd-beacon/mcp/runbook.md`
+- Create: `12_SwISD-collection/SwISD-beacon/mcp/runbook.md`
 
 - [ ] Contents (checkbox structure, dry):
   1. **Key minting (GPU box, offline)** — `mintDeviceKey` per device (pi, dev-machine); record verifiers; distribute keys out-of-band.
@@ -566,7 +566,7 @@ WantedBy=multi-user.target
 ## Self-review (performed at write time)
 
 - **Spec coverage:** §Components admission keys → B1/B2; budgets → B3; config/listen → B4; supply chain → B5; systemd → B6; runbook (mTLS, firewall, rotation, visibility) → B7; deferred → B8. D-201…D-210 all mapped; D-210 stays deferred by design.
-- **Known risk, flagged:** B5's signer-mirroring depends on core's delivery/identity API shape — the implementer must inspect `12_swisd-core/src/delivery/` and mirror the exact primitives; if core's API is private/unexported, surface that in the report rather than duplicating crypto code.
+- **Known risk, flagged:** B5's signer-mirroring depends on core's delivery/identity API shape — the implementer must inspect `12_SwISD-collection/SwISD-core/src/delivery/` and mirror the exact primitives; if core's API is private/unexported, surface that in the report rather than duplicating crypto code.
 - **Type consistency:** `DeviceVerifier {deviceId, verifier}` (B1) = config `admissionVerifiers` records (B4) = runbook persistence (B7). `checkAdmission` verdict reuses `GateVerdict` — no new verdict type. Handshake `auth` (B2) consumed only when `auth.keyId === connectionPeerId` — keyId is the deviceId, deviceId is the verified connection peer id.
 
 ---
@@ -578,8 +578,8 @@ Owner triage of a security audit. B2 review verdict: PASS (commit-scope lesson r
 ### Task B2a: Target validation (High, audit #3)
 
 **Files:**
-- Modify: `15_swisd-beacon/src/gate.ts` (or admission.ts), `15_swisd-beacon/src/libp2p.ts`
-- Test: `15_swisd-beacon/test/target-validation.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/gate.ts` (or admission.ts), `12_SwISD-collection/SwISD-beacon/src/libp2p.ts`
+- Test: `12_SwISD-collection/SwISD-beacon/test/target-validation.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -605,8 +605,8 @@ const gate: BeaconGate = {
 ### Task B2b: Resource limits (High, audit #2)
 
 **Files:**
-- Modify: `15_swisd-beacon/src/libp2p.ts` (createLibp2p config + readHandshake), `15_swisd-beacon/src/relay.ts` (pipe timeout option)
-- Test: `15_swisd-beacon/test/resource-limits.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/libp2p.ts` (createLibp2p config + readHandshake), `12_SwISD-collection/SwISD-beacon/src/relay.ts` (pipe timeout option)
+- Test: `12_SwISD-collection/SwISD-beacon/test/resource-limits.test.ts`
 
 - [ ] **Step 1: Implement**
   1. Handshake read deadline — wrap `readHandshake` in AbortController with configurable `handshakeTimeoutMs` (default 10_000); race `reader.read()` against the deadline; timeout = `stream.abort` (silent).
@@ -620,8 +620,8 @@ const gate: BeaconGate = {
 ### Task B2c: Backpressure + log hygiene (Medium, audit #4/#5)
 
 **Files:**
-- Modify: `15_swisd-beacon/src/libp2p.ts` (messageStreamToDuplex pull-based; rest-pump bounded; handler catch logging), `15_swisd-beacon/src/relay.ts` (abort not close)
-- Test: `15_swisd-beacon/test/backpressure.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/libp2p.ts` (messageStreamToDuplex pull-based; rest-pump bounded; handler catch logging), `12_SwISD-collection/SwISD-beacon/src/relay.ts` (abort not close)
+- Test: `12_SwISD-collection/SwISD-beacon/test/backpressure.test.ts`
 
 - [ ] **Step 1: Implement**
   1. `messageStreamToDuplex` readable becomes pull-based: use `pull(controller)` calling stream-related read on demand rather than `start()`-pump-everything (verify MessageStream semantics — if the transport pushes, implement a bounded queue of N=64 chunks with awaited drain).
@@ -634,19 +634,19 @@ const gate: BeaconGate = {
 ### Task B2d: Fail-closed edge config (Medium, audit #6)
 
 **Files:**
-- Modify: `15_swisd-beacon/src/config.ts`
-- Test: `15_swisd-beacon/test/config-edge.test.ts`
+- Modify: `12_SwISD-collection/SwISD-beacon/src/config.ts`
+- Test: `12_SwISD-collection/SwISD-beacon/test/config-edge.test.ts`
 
 - [ ] **Step 1: Implement** — `BeaconConfig` gains `edge?: boolean` (default false). `validateConfig`: when `edge === true` and `admissionVerifiers` absent/empty → hard error `'edge beacons require armed admission (D-215)'`; `edge === true` requires `mode === 'relay'` (gateway forbidden on edge — D-201). boot.ts is WIP sibling — coordinate: if uncommitted, only touch config.ts and note boot wiring as owed.
 - [ ] **Step 2: Run it** — `npm test`; PASS.
 - [ ] **Step 3: Commit** — `git add src/config.ts test/config-edge.test.ts && git commit -m "Fail-closed edge config: admission mandatory, relay-only (D-215)"`
 
-### Task B2e: Unit hardening completion (Low, audit #9 — in 12_swisd-core)
+### Task B2e: Unit hardening completion (Low, audit #9 — in SwISD-core)
 
 **Files:**
-- Modify: `12_swisd-core/systemd/swisd-beacon.service`
+- Modify: `12_SwISD-collection/SwISD-core/systemd/swisd-beacon.service`
 
 - [ ] **Step 1: Implement** — add `MemoryMax=512M`, `PrivateDevices=yes` (verify present), `ProtectClock=yes`, `ProtectHostname=yes`; add a comment that the beacon unit assumes the D-206 profile. Setup-written config gets mode 0600.
-- [ ] **Step 2: Commit (in 12_swisd-core)** — `git add systemd/swisd-beacon.service && git commit -m "Beacon unit: memory ceiling + sandbox completion (D-206/D-213)"`
+- [ ] **Step 2: Commit (in SwISD-core)** — `git add systemd/swisd-beacon.service && git commit -m "Beacon unit: memory ceiling + sandbox completion (D-206/D-213)"`
 
 **Note:** B3/B4 config tasks must set `edge: true` in the reference config example.

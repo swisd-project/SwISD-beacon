@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/BACKLOG.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/BACKLOG.md
 - Description: Work ledger for swisd-beacon — phases, tasks, state.
 - Input: Owner tasks and completed work.
 - Output: Open and done items with state markers.
@@ -20,8 +20,8 @@ State markers (standard §3): `[ ]` open · `[~]` under development · `[x]` don
 
 ## Open
 - [ ] S4 gateway accounting: account()/close() never called from live pipe — records stay 0 bytes, endedAt never set. Known stub; rationale + wake-up conditions in Gateway class doc (src/gateway.ts). Gateway mode must stay OFF until landed.
-- [ ] TrustRegistry upgrade path: replace config allowlist predicate with live TrustRegistry (13_swisd-network/src/peer/trust.ts). Noted, not implemented.
-- [x] D-006 boundary: RESOLVED by owner — scoped exception. Core gospel D-006 says ops skin (systemd units) lives in core; the beacon keeps its own hardened systemd unit (`setup` prints it), an exception scoped to this domain. Canonical law: ../12_swisd-core/mcp/GOSPEL.md D-006.
+- [ ] TrustRegistry upgrade path: replace config allowlist predicate with live TrustRegistry (12_SwISD-collection/SwISD-network/src/peer/trust.ts). Noted, not implemented.
+- [x] D-006 boundary: RESOLVED by owner — scoped exception. Core gospel D-006 says ops skin (systemd units) lives in core; the beacon keeps its own hardened systemd unit (`setup` prints it), an exception scoped to this domain. Canonical law: ../SwISD-core/mcp/GOSPEL.md D-006.
 - [ ] Re-test D-b1…D-b5 draft decisions later — fresh-eyes review of the five security drafts (noise-verified admission identity, 4 KB handshake cap, abort-on-refusal, LAN default off, config-allowlist trust) before owner locks them as gospel. DRAFTs remain in mcp/GOSPEL.md, approval deferred.
 
 ## Hardening implementation (spec: specs/beacon-hardening-design-2026-11-28.md; decisions D-201…D-210 in GOSPEL.md)

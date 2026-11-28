@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/specs/beacon-hardening-design-2026-11-28.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/specs/beacon-hardening-design-2026-11-28.md
 - Description: Hardening spec for the public-edge beacon deployment — untrusted relay posture, E2E mTLS, admission keys, systemd sandbox, signed releases.
 - Input: Owner-locked design (2026-11-28), src/gate.ts, src/relay.ts, src/gateway.ts, src/libp2p.ts, mcp/GOSPEL.md, core gospel D-006, tailscale-transport-design-2026-11-27.md (format reference).
 - Output: Approved design basis for implementation; locked-decision list for gospel lifting.
@@ -10,7 +10,7 @@
 
 Status: owner-locked design, not yet implemented. Gospel D-numbers pending owner assignment.
 
-Placement decision: spec lives in `15_swisd-beacon/mcp/specs/` (created for it) — the beacon is the hardened artifact; the domain's documented docs home is `mcp/` (binder §3). No copies in 12/13; pointers only where stated.
+Placement decision: spec lives in `12_SwISD-collection/SwISD-beacon/mcp/specs/` (created for it) — the beacon is the hardened artifact; the domain's documented docs home is `mcp/` (binder §3). No copies in 12/13; pointers only where stated.
 
 ## 1. Goal and non-goals
 

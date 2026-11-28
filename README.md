@@ -44,4 +44,4 @@ Tests: `test/beacon.test.ts`, `test/relay.test.ts`, `test/libp2p.test.ts`, `test
 ## Governance
 
 - Domain binder and document set: `mcp/` (AGENTS.md, GOSPEL.md, GUIDE.md, FILETREE.md, BACKLOG.md).
-- Shared SwISD law (keys, ledger, dependency direction, test harness, README style): `../12_swisd-core/mcp/GOSPEL.md`. Pointer, not copy.
+- Shared SwISD law (keys, ledger, dependency direction, test harness, README style): `../SwISD-core/mcp/GOSPEL.md`. Pointer, not copy.

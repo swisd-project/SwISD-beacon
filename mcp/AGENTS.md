@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/AGENTS.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/AGENTS.md
 - Description: Binder and entry point for the swisd-beacon domain — document map, workflow, conflict and update policy per project-standard.md.
 - Input: The four supporting documents in this folder, project-standard.md (workspace root), the codebase.
 - Output: Orientation for any agent working in this domain.
@@ -10,7 +10,7 @@
 
 ## 1. Purpose and scope
 
-Governs `15_swisd-beacon`: the beacon library (dumb relay by default, flag-gated smart gateway) for SwISD device networking. Runnable: library + CLI (`bin/swisd-beacon.ts`), relay mode live; gateway mode OFF until S4 (see BACKLOG). Does not govern 12/13/14 or other folders; SwISD-wide shared laws are owned by core's gospel — this domain points, never copies.
+Governs `SwISD-beacon`: the beacon library (dumb relay by default, flag-gated smart gateway) for SwISD device networking. Runnable: library + CLI (`bin/swisd-beacon.ts`), relay mode live; gateway mode OFF until S4 (see BACKLOG). Does not govern 12/13/14 or other folders; SwISD-wide shared laws are owned by core's gospel — this domain points, never copies.
 
 ## 2. Project goal
 
@@ -20,12 +20,12 @@ SwISD-Beacon connects end devices to a trusted swarm: relay mode (ciphertext-onl
 
 | File | Domain | Read when |
 | --- | --- | --- |
-| `GOSPEL.md` | Beacon-domain law + pointers to the shared SwISD laws in 12_swisd-core/mcp/GOSPEL.md | Always first. |
+| `GOSPEL.md` | Beacon-domain law + pointers to the shared SwISD laws in 12_SwISD-collection/SwISD-core/mcp/GOSPEL.md | Always first. |
 | `GUIDE.md` | Architecture: stack, layout, run/CLI recipes | Before adding or changing modules. |
 | `FILETREE.md` | Actual tree: paths, module boundaries, naming | Before creating/moving files; diff after large changes. |
 | `BACKLOG.md` | Work: tasks, state, open questions | Before starting any task; record state while working. |
 | `TODO.md` | One-line pointer to BACKLOG | Never — go straight to BACKLOG. |
-| `../12_swisd-core/mcp/GOSPEL.md` | SwISD-wide law (keys, ledger integrity, dependency direction, test harness, README style, ops skin D-006) | Whenever a shared law matters. |
+| `../SwISD-core/mcp/GOSPEL.md` | SwISD-wide law (keys, ledger integrity, dependency direction, test harness, README style, ops skin D-006) | Whenever a shared law matters. |
 
 ## 4. AI workflow
 
@@ -52,10 +52,10 @@ After a major change, the agent proposes an update to the relevant document; the
 
 | Term | Canonical location |
 | --- | --- |
-| Ledger key format, ledger integrity | 12_swisd-core GOSPEL D-001/D-002 |
-| Dependency direction | 12_swisd-core GOSPEL D-003 |
-| Test harness, README style | 12_swisd-core GOSPEL D-004/D-005 |
-| Ops skin (systemd units) | 12_swisd-core GOSPEL D-006 — beacon unit is a scoped exception (owner-resolved) |
+| Ledger key format, ledger integrity | SwISD-core GOSPEL D-001/D-002 |
+| Dependency direction | SwISD-core GOSPEL D-003 |
+| Test harness, README style | SwISD-core GOSPEL D-004/D-005 |
+| Ops skin (systemd units) | SwISD-core GOSPEL D-006 — beacon unit is a scoped exception (owner-resolved) |
 | Trusted-swarm gate, relay/gateway modes, D-b1…D-b5 drafts | GOSPEL; paths in FILETREE |
 
 ## 9. Pending reminders

@@ -1,7 +1,7 @@
 <!--
-- Path: 15_swisd-beacon/mcp/GUIDE.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/GUIDE.md
 - Description: Architecture of swisd-beacon — stack, concepts, module conventions.
-- Input: The codebase, GOSPEL.md, and the shared laws in ../12_swisd-core/mcp/GOSPEL.md.
+- Input: The codebase, GOSPEL.md, and the shared laws in ../SwISD-core/mcp/GOSPEL.md.
 - Output: Concepts, module layout, build/test/run recipes.
 - Provides: The canonical architecture reference for swisd-beacon.
 -->
@@ -45,7 +45,7 @@ Validation is strict: first violation throws, never a silent default boot.
 
 ## Conventions
 
-- Dependency direction: beacon → network → core (canonical: 12_swisd-core GOSPEL D-003).
-- New code needs a test in `test/` (harness law: 12_swisd-core GOSPEL D-004).
+- Dependency direction: beacon → network → core (canonical: SwISD-core GOSPEL D-003).
+- New code needs a test in `test/` (harness law: SwISD-core GOSPEL D-004).
 - Hard law: no trusted swarm = no boot. See mcp/GOSPEL.md.
 - Security law drafts D-b1…D-b5 live in mcp/GOSPEL.md.

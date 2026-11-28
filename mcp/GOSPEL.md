@@ -1,14 +1,14 @@
 <!--
-- Path: 15_swisd-beacon/mcp/GOSPEL.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/GOSPEL.md
 - Description: Locked decisions and environment law for swisd-beacon.
-- Input: Owner decisions, the codebase, and the shared SwISD laws in ../12_swisd-core/mcp/GOSPEL.md.
+- Input: Owner decisions, the codebase, and the shared SwISD laws in ../SwISD-core/mcp/GOSPEL.md.
 - Output: Domain-specific law; pointers to the canonical shared laws.
 - Provides: The law for this domain. Shared SwISD laws are pointed at, never copied.
 -->
 
 # SwISD-Beacon gospel
 
-Shared SwISD laws live canonically in `../12_swisd-core/mcp/GOSPEL.md` (D-001…D-006). Pointers only:
+Shared SwISD laws live canonically in `../SwISD-core/mcp/GOSPEL.md` (D-001…D-006). Pointers only:
 
 - Ledger swarm ID format 0x + 64 hex — core gospel D-001.
 - Dependency direction: beacon → network → core, never the reverse — core gospel D-003.
@@ -26,7 +26,7 @@ Shared SwISD laws live canonically in `../12_swisd-core/mcp/GOSPEL.md` (D-001…
 
 ## Domain decisions (D-201… — beacon's own scheme)
 
-Scheme note: core owns D-001…D-006; 13_swisd-network numbers its own D-101…; this domain numbers its own D-201… to keep namespaces apart. Detail home is `specs/beacon-hardening-design-2026-11-28.md` — pointers only, no copies.
+Scheme note: core owns D-001…D-006; SwISD-network numbers its own D-101…; this domain numbers its own D-201… to keep namespaces apart. Detail home is `specs/beacon-hardening-design-2026-11-28.md` — pointers only, no copies.
 
 - D-201: Public-edge beacon is UNTRUSTED — relay mode only, ciphertext-only; it never terminates content TLS. Gateway mode forbidden on the public edge host. Spec §2.
 - D-202: Content is end-to-end TLS with mTLS (dev machine ↔ Pi-side endpoint); beacon compromise yields ciphertext only. Spec §2, §5.
@@ -51,4 +51,4 @@ Scheme note: core owns D-001…D-006; 13_swisd-network numbers its own D-101…;
 - [DRAFT D-b2] Handshake line hard-capped at 4 KB; beyond = stream abort (memory-DoS defense; enforced: `HANDSHAKE_MAX_BYTES`).
 - [DRAFT D-b3] Refused peers get `stream.abort()` — true silent nonexistence, never a clean close (a clean close reveals a beacon exists). Enforced in src/libp2p.ts; the transport-agnostic `relay.ts` refusal path still closes — law is scoped to the libp2p surface.
 - [DRAFT D-b4] mDNS LAN advertise behind `lan` config flag, DEFAULT OFF.
-- [DRAFT D-b5] Standalone trust source = config allowlist (`trustedPeers`, base58 shape-validated: Qm…/12D3KooW…). The gate takes a predicate; a live TrustRegistry (13_swisd-network/src/peer/trust.ts) can replace it. Upgrade path noted, not implemented.
+- [DRAFT D-b5] Standalone trust source = config allowlist (`trustedPeers`, base58 shape-validated: Qm…/12D3KooW…). The gate takes a predicate; a live TrustRegistry (12_SwISD-collection/SwISD-network/src/peer/trust.ts) can replace it. Upgrade path noted, not implemented.
