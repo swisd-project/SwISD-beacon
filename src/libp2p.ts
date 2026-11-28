@@ -88,8 +88,12 @@ export function messageStreamToDuplex(stream: MessageStream): Duplex {
       },
       cancel(reason) {
         // Consumer walked away: tear the transport down — never keep it pumping into the void.
+        // iterator.return may be absent (undefined) or return a Promise that can reject;
+        // a rejected return must not surface as an unhandled rejection — abort instead.
         try {
-          void iterator.return?.(undefined);
+          void iterator.return?.(undefined)?.catch?.(() =>
+            stream.abort(reason instanceof Error ? reason : new Error(String(reason))),
+          );
         } catch {
           stream.abort(reason instanceof Error ? reason : new Error(String(reason)));
         }
@@ -250,6 +254,7 @@ const HANDSHAKE_MAX_BYTES = 4096;
 
 /**
  * Reads bytes until the first newline (≤ HANDSHAKE_MAX_BYTES); returns the handshake JSON and a stream of the remainder.
+ * NOTE: readHandshakeWithTimeout is the production entry (deadline-aware); call it instead of this directly.
  * When timeoutMs is set (D-213), the WHOLE handshake read is raced against one deadline; on expiry the
  * reader is cancelled so a slow-drip peer cannot keep the pump alive after the promise has rejected.
  */
@@ -301,17 +306,31 @@ export async function readHandshake(source: ReadableStream<Uint8Array>, timeoutM
 
     // D-216: pull-based bridge over the SAME reader — each consumer pull performs
     // exactly one reader.read(); no speculative pump runs ahead of demand.
-    const rest = new ReadableStream<Uint8Array>({
-      start(controller) {
-        if (restBytes.length > 0) controller.enqueue(restBytes);
+    const rest = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          if (restBytes.length > 0) controller.enqueue(restBytes);
+        },
+        pull(controller) {
+          reader
+            .read()
+            .then((r) => {
+              if (r.done) controller.close();
+              else controller.enqueue(r.value);
+            }, (err) => controller.error(err))
+            .catch(() => {
+              // A read rejection after cancel (or an enqueue-after-cancel throw)
+              // must not surface as an unhandled rejection.
+            });
+        },
+        cancel() {
+          // Consumer walked away: release the half-open transport reader.
+          void reader.cancel().catch(() => {});
+        },
       },
-      pull(controller) {
-        reader.read().then((r) => {
-          if (r.done) controller.close();
-          else controller.enqueue(r.value);
-        }, (err) => controller.error(err));
-      },
-    });
+      // D-216: pull fires only on demand — no speculative transport reads.
+      { highWaterMark: 0 },
+    );
 
     return { handshake, rest };
   } finally {

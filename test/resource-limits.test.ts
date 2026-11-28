@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import { readHandshakeWithTimeout, HANDSHAKE_DEFAULT_TIMEOUT_MS } from '../src/libp2p.js';
 import { withDialTimeout, DIAL_DEFAULT_TIMEOUT_MS } from '../src/libp2p.js';
 
-// NOTE: readHandshake is not exported today. Export a timeout-aware wrapper
-// (readHandshakeWithTimeout) and the two default constants from libp2p.ts.
+// NOTE: readHandshake IS exported from libp2p.ts; readHandshakeWithTimeout is the
+// deadline-aware production entry these tests exercise, with the two default constants.
 
 function slowStream(bytesPerTick: number, ticks: number, tickMs = 50): ReadableStream<Uint8Array> {
   let i = 0;
@@ -50,4 +50,31 @@ test('dial timeout: a hanging dial is refused', async () => {
 test('dial defaults are sane constants', () => {
   assert.equal(HANDSHAKE_DEFAULT_TIMEOUT_MS, 10_000);
   assert.equal(DIAL_DEFAULT_TIMEOUT_MS, 10_000);
+});
+
+test('cancel: a rejecting iterator.return does not become an unhandled rejection', async () => {
+  const { messageStreamToDuplex } = await import('../src/libp2p.js');
+  let unhandled: unknown[] = [];
+  const onUnhandled = (err: unknown) => { unhandled.push(err); };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const stream = {
+      [Symbol.asyncIterator]() {
+        return {
+          next: async () => ({ done: true, value: undefined }),
+          return: async () => { throw new Error('return rejected'); },
+        };
+      },
+      send: () => true,
+      close: async () => {},
+      abort: (_err: Error) => {},
+      onDrain: async () => {},
+    } as unknown as Parameters<typeof messageStreamToDuplex>[0];
+    const duplex = messageStreamToDuplex(stream);
+    await duplex.readable.cancel();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(unhandled.length, 0);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
 });
