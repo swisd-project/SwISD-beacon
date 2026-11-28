@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/TODO.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/TODO.md
 - Description: One-line pointer to BACKLOG.md — kept for history, do not list tasks here.
 - Input: BACKLOG.md.
 - Output: A redirect.

@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/AGENTS.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/AGENTS.md
 - Description: Binder and entry point for the swisd-beacon domain — document map, workflow, conflict and update policy per project-standard.md.
 - Input: The four supporting documents in this folder, project-standard.md (workspace root), the codebase.
 - Output: Orientation for any agent working in this domain.

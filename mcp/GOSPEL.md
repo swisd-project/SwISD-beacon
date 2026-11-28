@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/GOSPEL.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/GOSPEL.md
 - Description: Locked decisions and environment law for swisd-beacon.
 - Input: Owner decisions, the codebase, and the shared SwISD laws in ../12_swisd-core/mcp/GOSPEL.md.
 - Output: Domain-specific law; pointers to the canonical shared laws.

@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/GUIDE.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/GUIDE.md
 - Description: Architecture of swisd-beacon — stack, concepts, module conventions.
 - Input: The codebase, GOSPEL.md, and the shared laws in ../12_swisd-core/mcp/GOSPEL.md.
 - Output: Concepts, module layout, build/test recipes.

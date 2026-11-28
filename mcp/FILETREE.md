@@ -1,5 +1,5 @@
 <!--
-- Path: 15_swisd-beacon/mcp/FILETREE.md
+- Path: 12_SwISD-collection/SwISD-beacon/mcp/FILETREE.md
 - Description: Target tree of swisd-beacon — the single owner of all paths and module boundaries.
 - Input: The actual repository shape (planned — repo is scaffold only).
 - Output: The tree as it should look.
