@@ -79,12 +79,20 @@ describe('checkConnection', () => {
 });
 
 describe('relayConnection', () => {
+  it('refuses to dial an UNTRUSTED target, even for a trusted requestor (D-212)', async () => {
+    const [requestor, beaconSide] = duplexPair();
+    const dial = async () => duplexPair()[0];
+    const outcome = await relayConnection(gate, dial, { requestorSwarmId: SWARM, requestorPeerId: 'trusted-pi', target: 'worker-1' }, beaconSide);
+    assert.equal(outcome.relayed, false);
+    assert.equal(outcome.reason, 'untrusted-target');
+  });
+
   it('pipes bytes end-to-end without inspecting them', async () => {
     const [requestor, beaconSide] = duplexPair();
     const [targetOut, targetIn] = duplexPair();
     const dial = async () => targetOut;
 
-    const outcome = await relayConnection(gate, dial, { requestorSwarmId: SWARM, requestorPeerId: 'trusted-pi', target: 'worker-1' }, beaconSide);
+    const outcome = await relayConnection(gate, dial, { requestorSwarmId: SWARM, requestorPeerId: 'trusted-pi', target: 'trusted-pi' }, beaconSide);
     assert.equal(outcome.relayed, true);
 
     const writer = requestor.writable.getWriter();
@@ -118,7 +126,7 @@ describe('relayConnection', () => {
     const spySide: Duplex = { readable: spyReadable, writable: beaconSide.writable };
     const dial = async () => targetOut;
 
-    await relayConnection(gate, dial, { requestorSwarmId: SWARM, requestorPeerId: 'trusted-pi', target: 'worker-1' }, spySide);
+    await relayConnection(gate, dial, { requestorSwarmId: SWARM, requestorPeerId: 'trusted-pi', target: 'trusted-pi' }, spySide);
     const writer = requestor.writable.getWriter();
     const reader = targetIn.readable.getReader();
     await writer.write(enc('secret-payload'));

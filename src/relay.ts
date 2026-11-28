@@ -11,6 +11,8 @@ import { checkConnection, type BeaconGate } from './gate.js';
 export interface Duplex {
   readonly readable: ReadableStream<Uint8Array>;
   readonly writable: WritableStream<Uint8Array>;
+  /** Optional RST-style abort when the transport supports it (libp2p streams do; TCP sockets do). */
+  abort?(reason?: unknown): void;
 }
 
 /** Opens a connection to the target on the beacon's transport. */
@@ -45,6 +47,18 @@ export async function relayConnection(
     // Silent nonexistence: close the requestor side without any relay-side error channel.
     void requestorConnection.writable.close();
     return { relayed: false, reason: verdict.reason };
+  }
+
+  // D-212: the dial target must be gate-trusted, not just dialable — a trusted
+  // requestor must not turn the beacon into a laundering dial toward strangers.
+  if (!gate.isTrustedPeer(request.target)) {
+    if (requestorConnection.abort) {
+      // Silent nonexistence: RST-style, never a clean close.
+      requestorConnection.abort(new Error('refused'));
+    } else {
+      void requestorConnection.writable.close();
+    }
+    return { relayed: false, reason: 'untrusted-target' };
   }
 
   const targetConnection = await dial(request.target);

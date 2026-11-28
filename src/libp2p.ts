@@ -37,6 +37,10 @@ export interface BeaconNodeConfig {
   readonly lan?: boolean;
   /** Optional device-key registry — an ADDITIONAL door on top of the gate (D-203). Absent = gate only (back-compat). */
   readonly admission?: AdmissionRegistry;
+  /** D-213: deadline for reading the newline-JSON handshake. Default 10s. */
+  readonly handshakeTimeoutMs?: number;
+  /** D-213: deadline for dialing the target peer. Default 10s. */
+  readonly dialTimeoutMs?: number;
 }
 
 export interface BeaconHandshake {
@@ -107,8 +111,17 @@ export async function createBeaconNode(config: BeaconNodeConfig): Promise<Beacon
     },
     transports: [tcp()],
     connectionEncrypters: [noise()],
-    streamMuxers: [yamux()],
+    streamMuxers: [yamux({ maxInboundStreams: 64, maxOutboundStreams: 64 })],
     peerDiscovery: config.lan ? [mdns()] : [],
+    // D-213 connection caps. NOTE (verified against libp2p 3.3.9 ConnectionManagerInit):
+    // this version has NO minConnections / maxIncomingConnections / maxIncomingPerPeer —
+    // the caps that exist are maxConnections, inboundConnectionThreshold and
+    // maxIncomingPendingConnections. They are used here.
+    connectionManager: {
+      maxConnections: 64,
+      inboundConnectionThreshold: 5,
+      maxIncomingPendingConnections: 10,
+    },
   });
 
   node.handle(BEACON_PROTOCOL, (stream, connection) => {
@@ -133,7 +146,7 @@ export async function createBeaconNode(config: BeaconNodeConfig): Promise<Beacon
 async function handleBeaconStream(stream: Stream, connectionPeerId: string, config: BeaconNodeConfig): Promise<void> {
   // Exactly ONE adapter per stream — the handshake and the piping share it.
   const streamDuplex = messageStreamToDuplex(stream);
-  const { handshake, rest } = await readHandshake(streamDuplex.readable);
+  const { handshake, rest } = await readHandshakeWithTimeout(streamDuplex.readable, config.handshakeTimeoutMs);
   // SECURITY: admission identity is ONLY the noise-verified connection peer.
   // handshake.peerId is self-declared, unverified text — a stranger could claim any
   // trusted identity with one JSON field. It is never consulted for admission.
@@ -162,7 +175,7 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
   }
 
   const targetPeer = peerIdFromString(handshake.target);
-  const targetDuplex = await config.gate.dialTarget(targetPeer.toString());
+  const targetDuplex = await withDialTimeout(() => config.gate.dialTarget(targetPeer.toString()), config.dialTimeoutMs);
 
   // The remainder of the requestor stream flows to the target and back — ciphertext only.
   // S4 KNOWN STUB: in gateway mode `outcome.record` is created above but NEVER accounted —
@@ -172,58 +185,109 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
   void pipeDuplex(targetDuplex, streamDuplex);
 }
 
+export const HANDSHAKE_DEFAULT_TIMEOUT_MS = 10_000;
+export const DIAL_DEFAULT_TIMEOUT_MS = 10_000;
+
+/** readHandshake raced against a deadline — timeout rejects with a silent-nonexistence-safe error (D-213). */
+export function readHandshakeWithTimeout(
+  source: ReadableStream<Uint8Array>,
+  timeoutMs: number = HANDSHAKE_DEFAULT_TIMEOUT_MS,
+): Promise<{ handshake: BeaconHandshake; rest: ReadableStream<Uint8Array> }> {
+  return readHandshake(source, timeoutMs);
+}
+
+/** dialTarget raced against a deadline (D-213). */
+export async function withDialTimeout<T>(
+  dial: () => Promise<T>,
+  timeoutMs: number = DIAL_DEFAULT_TIMEOUT_MS,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`beacon dial timeout (${timeoutMs}ms)`)), timeoutMs);
+  });
+  try {
+    return await Promise.race([dial(), deadline]);
+  } finally {
+    // Do not hold the event loop open after settlement.
+    clearTimeout(timer);
+  }
+}
+
 /** Max handshake line: 4 KB is generous for swarmId + peerId + target. Beyond it = hostile, dropped. */
 const HANDSHAKE_MAX_BYTES = 4096;
 
-/** Reads bytes until the first newline (≤ HANDSHAKE_MAX_BYTES); returns the handshake JSON and a stream of the remainder. */
-async function readHandshake(source: ReadableStream<Uint8Array>): Promise<{ handshake: BeaconHandshake; rest: ReadableStream<Uint8Array> }> {
+/**
+ * Reads bytes until the first newline (≤ HANDSHAKE_MAX_BYTES); returns the handshake JSON and a stream of the remainder.
+ * When timeoutMs is set (D-213), the WHOLE handshake read is raced against one deadline; on expiry the
+ * reader is cancelled so a slow-drip peer cannot keep the pump alive after the promise has rejected.
+ */
+async function readHandshake(source: ReadableStream<Uint8Array>, timeoutMs?: number): Promise<{ handshake: BeaconHandshake; rest: ReadableStream<Uint8Array> }> {
   const reader = source.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let restBytes: Uint8Array = new Uint8Array(0);
-  let lineComplete = false;
-
-  while (!lineComplete) {
-    const result = await reader.read();
-    if (result.done) {
-      throw new Error('beacon handshake: stream ended before handshake line');
-    }
-    // Hard cap: a peer that drips bytes with no newline is doing memory-DoS, not talking.
-    total += result.value.length;
-    if (total > HANDSHAKE_MAX_BYTES) {
-      throw new Error(`beacon handshake: exceeds ${HANDSHAKE_MAX_BYTES} byte cap — refusing`);
-    }
-    const idx = result.value.indexOf(0x0a);
-    if (idx !== -1) {
-      chunks.push(result.value.slice(0, idx));
-      restBytes = result.value.slice(idx + 1);
-      lineComplete = true;
-      break;
-    }
-    chunks.push(result.value);
+  let deadline: Promise<never> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  if (timeoutMs !== undefined) {
+    deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`beacon handshake timeout (${timeoutMs}ms)`)), timeoutMs);
+    });
   }
 
-  // `chunks` is the complete handshake line (newline excluded by the split above).
-  const handshake = JSON.parse(new TextDecoder().decode(concat(chunks))) as BeaconHandshake;
+  try {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let restBytes: Uint8Array = new Uint8Array(0);
+    let lineComplete = false;
 
-  const rest = new ReadableStream<Uint8Array>({
-    start(controller) {
-      if (restBytes.length > 0) controller.enqueue(restBytes);
-      const pump = (): void => {
-        reader.read().then((r) => {
-          if (r.done) {
-            controller.close();
-            return;
-          }
-          controller.enqueue(r.value);
-          pump();
-        }, (err) => controller.error(err));
-      };
-      pump();
-    },
-  });
+    while (!lineComplete) {
+      const result = await (deadline
+        ? Promise.race([reader.read(), deadline]).catch((err) => {
+            // Tear the stream down: a cancelled read settles the pending read so the
+            // slow-drip pump cannot outlive the rejected handshake.
+            void reader.cancel(err instanceof Error ? err : new Error(String(err)));
+            throw err;
+          })
+        : reader.read());
+      if (result.done) {
+        throw new Error('beacon handshake: stream ended before handshake line');
+      }
+      // Hard cap: a peer that drips bytes with no newline is doing memory-DoS, not talking.
+      total += result.value.length;
+      if (total > HANDSHAKE_MAX_BYTES) {
+        throw new Error(`beacon handshake: exceeds ${HANDSHAKE_MAX_BYTES} byte cap — refusing`);
+      }
+      const idx = result.value.indexOf(0x0a);
+      if (idx !== -1) {
+        chunks.push(result.value.slice(0, idx));
+        restBytes = result.value.slice(idx + 1);
+        lineComplete = true;
+        break;
+      }
+      chunks.push(result.value);
+    }
 
-  return { handshake, rest };
+    // `chunks` is the complete handshake line (newline excluded by the split above).
+    const handshake = JSON.parse(new TextDecoder().decode(concat(chunks))) as BeaconHandshake;
+
+    const rest = new ReadableStream<Uint8Array>({
+      start(controller) {
+        if (restBytes.length > 0) controller.enqueue(restBytes);
+        const pump = (): void => {
+          reader.read().then((r) => {
+            if (r.done) {
+              controller.close();
+              return;
+            }
+            controller.enqueue(r.value);
+            pump();
+          }, (err) => controller.error(err));
+        };
+        pump();
+      },
+    });
+
+    return { handshake, rest };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 function concat(chunks: ReadonlyArray<Uint8Array>): Uint8Array {
