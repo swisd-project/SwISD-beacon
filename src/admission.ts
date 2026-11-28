@@ -4,6 +4,7 @@
 // 4. Provides: mintDeviceKey, verifierOf, AdmissionRegistry (admit/revoke/snapshot/fromRecord) — plaintext keys never stored.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { checkConnection, type BeaconGate, type GateVerdict } from './gate.js';
 
 export interface DeviceVerifier {
   readonly deviceId: string;
@@ -22,6 +23,9 @@ export function mintDeviceKey(deviceId: string): { deviceId: string; key: string
   return { deviceId, key, verifier: verifierOf(key) };
 }
 
+/** Fixed decoy compared against on unknown devices, so unknown and known cost the same (no timing distinguisher). */
+const DUMMY_VERIFIER = verifierOf('dummy');
+
 export class AdmissionRegistry {
   readonly #verifiers: Map<string, string>;
 
@@ -33,10 +37,15 @@ export class AdmissionRegistry {
     return new AdmissionRegistry(record);
   }
 
-  /** Constant-time admission: hash the presentation, compare against the stored verifier. */
+  /** Constant-time admission for known devices: hash the presentation, compare against the stored verifier. Unknown devices get the same hash + timingSafeEqual against a fixed dummy, then a bare false — no timing distinguisher. */
   admit(deviceId: string, presentedKey: string): boolean {
     const stored = this.#verifiers.get(deviceId);
-    if (stored === undefined) return false;
+    if (stored === undefined) {
+      const presented = Buffer.from(verifierOf(presentedKey), 'hex');
+      const expected = Buffer.from(DUMMY_VERIFIER, 'hex');
+      timingSafeEqual(presented, expected);
+      return false;
+    }
     const presented = Buffer.from(verifierOf(presentedKey), 'hex');
     const expected = Buffer.from(stored, 'hex');
     return presented.length === expected.length && timingSafeEqual(presented, expected);
@@ -51,4 +60,25 @@ export class AdmissionRegistry {
   snapshot(): readonly DeviceVerifier[] {
     return [...this.#verifiers].map(([deviceId, verifier]) => ({ deviceId, verifier }));
   }
+}
+
+/**
+ * Admission = gate verdict AND key verdict (both must pass; keys are an ADDITIONAL
+ * door, never a replacement for swarm trust — D-203). No registry configured =
+ * gate verdict only (back-compat).
+ */
+export function checkAdmission(
+  registry: AdmissionRegistry | undefined,
+  gate: BeaconGate,
+  peerSwarmId: string | undefined,
+  peerId: string,
+  presentedKey?: string,
+): GateVerdict {
+  const gateVerdict = checkConnection(gate, peerSwarmId, peerId);
+  if (!gateVerdict.admitted) return gateVerdict;
+  if (registry === undefined) return { admitted: true, reason: '' };
+  if (presentedKey === undefined || !registry.admit(peerId, presentedKey)) {
+    return { admitted: false, reason: 'unknown-key' };
+  }
+  return { admitted: true, reason: '' };
 }
