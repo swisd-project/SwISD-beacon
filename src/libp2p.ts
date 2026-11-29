@@ -206,20 +206,26 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
     return;
   }
 
-  const targetPeer = peerIdFromString(handshake.target);
-  const targetDuplex = await withDialTimeout(() => config.gate.dialTarget(targetPeer.toString()), config.dialTimeoutMs);
+  // D-208: the requestor holds a budget slot from here on — every path below
+  // releases exactly once: dial/setup failure via catch (rethrown for the
+  // handler's silent-abort path), success via the pipes' settlement.
+  try {
+    const targetPeer = peerIdFromString(handshake.target);
+    const targetDuplex = await withDialTimeout(() => config.gate.dialTarget(targetPeer.toString()), config.dialTimeoutMs);
 
-  // The remainder of the requestor stream flows to the target and back — ciphertext only.
-  // S4 KNOWN STUB: in gateway mode `outcome.record` is created above but NEVER accounted —
-  // this pipe bypasses gateway.account()/close() entirely. See Gateway class doc for the
-  // wake-up conditions. Do not enable gateway mode until S4 is landed.
-  // D-208: the requestor holds a budget slot for the whole pipe lifetime; it is
-  // released when BOTH pipes settle (either direction ending frees the relay).
-  const piped = Promise.allSettled([
-    pipeDuplex({ readable: rest, writable: targetDuplex.writable }, targetDuplex),
-    pipeDuplex(targetDuplex, streamDuplex),
-  ]);
-  void piped.finally(() => config.budgets?.release(requestorPeerId));
+    // The remainder of the requestor stream flows to the target and back — ciphertext only.
+    // S4 KNOWN STUB: in gateway mode `outcome.record` is created above but NEVER accounted —
+    // this pipe bypasses gateway.account()/close() entirely. See Gateway class doc for the
+    // wake-up conditions. Do not enable gateway mode until S4 is landed.
+    const piped = Promise.allSettled([
+      pipeDuplex({ readable: rest, writable: targetDuplex.writable }, targetDuplex),
+      pipeDuplex(targetDuplex, streamDuplex),
+    ]);
+    void piped.finally(() => config.budgets?.release(requestorPeerId));
+  } catch (err) {
+    config.budgets?.release(requestorPeerId);
+    throw err;
+  }
 }
 
 /**
