@@ -44,8 +44,12 @@ export async function relayConnection(
 ): Promise<RelayOutcome> {
   const verdict = checkConnection(gate, request.requestorSwarmId, request.requestorPeerId);
   if (!verdict.admitted) {
-    // Silent nonexistence: close the requestor side without any relay-side error channel.
-    void requestorConnection.writable.close();
+    // Silent nonexistence: RST-style abort when the transport supports it, never a clean close.
+    if (requestorConnection.abort) {
+      requestorConnection.abort(new Error('refused'));
+    } else {
+      void requestorConnection.writable.close();
+    }
     return { relayed: false, reason: verdict.reason };
   }
 

@@ -85,12 +85,12 @@ Hardening (scoped exception to core D-006, owner-resolved 2026-11-27): `setup` p
 - Log hygiene: fixed string + error name + 12-hex sha256 digest of the message; never raw peer-controlled content (D-214).
 - Budgets: per-device concurrent-connection cap (`DeviceBudgets`, D-208); over budget = silent refusal.
 - Admission keys (D-203 / D-211): verifier hashes only at rest, constant-time compare, per-beacon scope.
-- Target validation (D-212): dials only gate-trusted targets; refusal `untrusted-target`, silent abort.
+- Target validation (D-212): dials only gate-trusted targets, BOTH modes (one check in `src/libp2p.ts` before the budget slot is taken); refusal `untrusted-target`, silent abort.
 - Connection caps: `maxConnections 64`, `inboundConnectionThreshold 5`, `maxIncomingPendingConnections 10`; yamux 64 / 64 streams.
 
 ## Tests
 
-- `node:test` + tsx, zero test deps (core D-004). 63 tests / 7 suites, 0 fail.
+- `node:test` + tsx, zero test deps (core D-004). 64 tests / 7 suites, 0 fail.
 - `test/`: `admission`, `backpressure`, `beacon`, `boot`, `budgets`, `handshake-admission`, `libp2p`, `relay`, `resource-limits`, `target-validation` (`.test.ts`).
 
 ## Governance

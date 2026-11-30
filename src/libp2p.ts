@@ -199,6 +199,16 @@ async function handleBeaconStream(stream: Stream, connectionPeerId: string, conf
     return;
   }
 
+  // D-212 (mode-agnostic): the dial target must be gate-trusted, not just dialable.
+  // Relay mode checks this inside checkAdmission; gateway mode's admit() does NOT,
+  // so a device in the ACL could turn the beacon into a laundering dial toward a
+  // stranger. Enforce it for both modes before any dial is attempted — and before
+  // the budget slot is taken, so a refused target never leaks a slot.
+  if (!config.gate.isTrustedPeer(handshake.target)) {
+    stream.abort(new Error('refused'));
+    return;
+  }
+
   // D-208: per-device connection budget — over budget is refused with the same
   // silent nonexistence as any other refusal.
   if (config.budgets && !config.budgets.tryAcquire(requestorPeerId)) {

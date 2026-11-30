@@ -179,7 +179,9 @@ describe('beacon libp2p binding', () => {
     const worker = await workerNode();
     const requestor = await plainNode();
     const connectionPeerId = requestor.peerId.toString();
-    const { gate, stopDialer } = makeGate(worker, new Set([connectionPeerId]));
+    // The requestor is in the ACL; the worker is the dial TARGET, so it too must be
+    // gate-trusted (D-212). Trusting only the requestor would be a laundering hole.
+    const { gate, stopDialer } = makeGate(worker, new Set([connectionPeerId, worker.peerId.toString()]));
     const gateway = new Gateway(gate, { acl: { allowedDevices: new Set([connectionPeerId]) } });
     const beacon = await createBeaconNode({ gate, listenPort: 0, mode: 'gateway', gateway });
 
@@ -189,6 +191,22 @@ describe('beacon libp2p binding', () => {
     const usage = gateway.getUsage();
     assert.equal(usage.length, 1);
     assert.equal(usage[0]!.deviceId, connectionPeerId);
+
+    await Promise.all([requestor.stop(), beacon.stop(), worker.stop(), stopDialer()]);
+  });
+
+  it('gateway mode silently refuses a dial to an untrusted target (D-212 mode-agnostic)', { timeout: 15000 }, async () => {
+    const worker = await workerNode();
+    const requestor = await plainNode();
+    const connectionPeerId = requestor.peerId.toString();
+    // The requestor is in the ACL, but the TARGET is NOT gate-trusted — the beacon
+    // must not turn an ACL'd device into a laundering dial toward a stranger.
+    const { gate, stopDialer } = makeGate(worker, new Set([connectionPeerId]));
+    const gateway = new Gateway(gate, { acl: { allowedDevices: new Set([connectionPeerId]) } });
+    const beacon = await createBeaconNode({ gate, listenPort: 0, mode: 'gateway', gateway });
+
+    const response = await dialBeacon(requestor, beacon, { swarmId: SWARM, peerId: 'phone-1', target: worker.peerId.toString() }, 'hello-device');
+    assert.equal(response, '');
 
     await Promise.all([requestor.stop(), beacon.stop(), worker.stop(), stopDialer()]);
   });
