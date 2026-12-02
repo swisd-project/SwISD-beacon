@@ -21,10 +21,28 @@ export interface BeaconClientConfig {
 /**
  * Connects the device through the beacon to `target`.
  * The beacon admits only if the swarm ID matches and the device is trusted/ACL'd.
+ *
+ * Emits the one newline-JSON handshake line `readHandshake` (src/libp2p.ts) expects,
+ * then hands the duplex back so the payload stream that follows flows untouched — the
+ * beacon pipes it two-way, ciphertext-only. A refused connection (silent nonexistence,
+ * D-b3) surfaces here as a write failure / aborted stream, never a protocol-level "no".
  */
 export async function connect(config: BeaconClientConfig, target: string, transport: Duplex): Promise<Duplex> {
-  // The handshake fields ride the connection setup — the payload stream stays untouched.
-  // Transport implementations embed requestorSwarmId/requestorPeerId/target in their protocol preamble.
+  // Fields mirror the beacon's BeaconHandshake (src/libp2p.ts):
+  //  - swarmId: must equal the gate, or the beacon refuses (silent nonexistence).
+  //  - peerId : self-declared, UNVERIFIED — the beacon admits on the noise-verified
+  //             connection peer, never this field (D-b1); it is carried for identity only.
+  //  - target : the dial target — must be gate-trusted, or the beacon refuses (D-212).
+  const handshake = JSON.stringify({ swarmId: config.swarmId, peerId: config.deviceId, target }) + '\n';
+  // Write the handshake as the FIRST thing on the wire, then release the lock so the
+  // caller may write the payload onto the same stream — the beacon reads the line, then
+  // pipes the rest two-way. A write failure (silent refusal) propagates to the caller.
+  const writer = transport.writable.getWriter();
+  try {
+    await writer.write(new TextEncoder().encode(handshake));
+  } finally {
+    writer.releaseLock();
+  }
   return transport;
 }
 
