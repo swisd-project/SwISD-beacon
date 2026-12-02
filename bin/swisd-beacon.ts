@@ -6,7 +6,7 @@
 // 6. Copyright (c) 2026 Homahuki GmbH
 
 import { writeFileSync } from 'node:fs';
-import { argv, env, exit, on } from 'node:process';
+import process, { argv, env, exit } from 'node:process';
 import { DEFAULT_CONFIG, loadConfig } from '../src/config.js';
 import { startBeacon } from '../src/boot.js';
 
@@ -86,7 +86,7 @@ if (command === 'start') {
   console.log(`[beacon] swarm ${config.swarmId.slice(0, 10)}… mode=${config.mode} port=${config.listenPort}`);
   console.log(`[beacon] listening on: ${beacon.addresses.join(' ')}`);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    on(signal, () => {
+    process.on(signal, () => {
       void beacon.stop().then(() => exit(0));
     });
   }
