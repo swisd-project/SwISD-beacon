@@ -28,6 +28,23 @@ State markers (standard §3): `[ ]` open · `[~]` under development · `[x]` don
 
 - [x] LATENT TRAP (FIXED 2026-11-30): `src/relay.ts` `relayConnection` refused path (`if (!verdict.admitted)`) now aborts-first — `if (requestorConnection.abort) requestorConnection.abort(new Error('refused')); else void requestorConnection.writable.close();` — matching D-b3 (abort-on-refusal) and the D-212 `untrusted-target` block below it. A live transport with `abort` now gets a RST-style silent nonexistence; clean-close is only a fallback for transports without `abort`. The "clean-close leaks a refused signal" trap is closed. (It was a latent trap, not a live hole — the live path uses `handleBeaconStream`.)
 
+## Runbook — safe, functioning beacon (relay mode)
+
+The relay is safe-by-default in code (ciphertext-only, noise-verified admission, 4 KB handshake cap, abort-on-refusal silent nonexistence, mDNS off, D-212 mode-agnostic) and is functioning in relay mode. Gateway mode stays OFF (max-security posture, S4 gate). These are the ordered steps from "code in the repo" to "a safe beacon running on a box."
+
+- [x] 1. Code shipped — origin/main at 191a63e (re-test D-b1…D-b5 + two fixes: D-212 mode-agnostic, relay abort-first, caret pins; books closed). 64/64 tests, supply-chain law holds.
+- [x] 2. Supply chain — deps exact-pinned (no carets/tilde in package.json or lockfile root), npm audit --offline 0 vulns (see the SUPPLY-CHAIN item above).
+- [ ] 3. Generate config + hardened unit — run `swisd-beacon setup --config <path>` (the CLI writes the config template and prints the hardened systemd unit). Alternative once built: the cockpit setup wizard (Step 3, 12_SwISD-collection/SwISD-cockpit — cross-domain; point, do not copy).
+- [ ] 4. Fill the hard law — swarmId (0x + 64 hex) and trustedPeers (base58 peer IDs). Without both, the beacon refuses to exist (config.ts; AGENTS §5 "honor the hard law").
+- [ ] 5. Dedicated user — `useradd -r -s /usr/sbin/nologin swisd-beacon` (per the printed unit).
+- [ ] 6. Install the hardened unit — save to /etc/systemd/system/swisd-beacon.service, adapt User=/ExecStart= to the install path, keep the listen port above 1024 (the unit needs no capabilities).
+- [ ] 7. Enable + start — `systemctl enable --now swisd-beacon`; verify it is listening on the advertised addresses.
+- [ ] 8. Verify the gate — untrusted peers refused (silent nonexistence), trusted peers admitted; the 4 KB handshake cap and abort-on-refusal hold (D-b2/D-b3/D-212).
+- [x] 9. Gateway OFF — max-security posture; gateway accounting is a stub (S4, see the Open item above), must stay off.
+- [ ] 10. Additional hardening (defense-in-depth, NOT prerequisites for a safe relay) — D-203 admission keys, D-208 budgets, D-206 systemd profile, D-202 mTLS, D-207 signed releases, D-209 key rotation. See the "Hardening implementation" section above; point, do not copy.
+
+Note: steps 1–2 are done here; steps 3–8 execute at deploy time on the target box (the egress-less dev box cannot reach it). "Safe and functioning" (relay) holds now; D-203…D-209 are extra layers, not prerequisites.
+
 ## Hardening implementation (spec: specs/beacon-hardening-design-2026-11-28.md; decisions D-201…D-210 in GOSPEL.md)
 - [ ] Admission key layer (D-203, D-204): per-device keys; handshake carries the admission key as bearer presentation over the noise-encrypted transport (scope per D-211 — existing implementation 7ed0e60 stands, no PAKE); verifier (salted hash) storage on beacon, never plaintext; rejection → silent `stream.abort()` (extends D-b3); extends `checkConnection`, does not replace D-b1 predicates. Unit tests: valid admitted, rejected/revoked silent drop, no plaintext at rest, challenge-replay rejected.
 - [ ] Per-device budgets + rate limiting (D-208): connection limits at reverse-proxy/nftables layer, not in relay process; UsageRecord accounting pattern applied at admission; per-device concurrent cap + refill budget; over-budget → admission-time silent drop. Unit test: cap enforced at admission.
