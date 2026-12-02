@@ -51,6 +51,9 @@ State markers (standard §3): `[ ]` open · `[~]` under development · `[x]` don
 - [ ] Tests: relay round-trip, untrusted-swarm refusal, gateway ACL enforcement, ciphertext-only relay guarantee
 
 ## End-device transport shim (beacon duplex → local HTTP)
-- [ ] Client-side shim: pipe beacon duplex stream → local HTTP upstream `127.0.0.1:8000` (OpenAI-compatible llama-server / vLLM), so an end device serves a model endpoint through the beacon — the beacon relays ciphertext only and has no HTTP listener
+- [ ] Client-side shim: pipe beacon duplex stream → local HTTP upstream `127.0.0.1:8000` (OpenAI-compatible llama-server / vLLM); opencode (SDK) request + reply ride this shim two-way over the internet. Beacon natively supports the transport — two-way, no payload size cap, backpressure/streaming, content-agnostic, no HTTP listener of its own — but the shim is not implemented, so it is the primary blocker for opencode-over-the-internet
 - [ ] Contract the shim implements: `connect()` from `src/client.ts` — simple connect for user servers
 - [ ] Constraint: shim's device carries ledger-derived swarm credentials (swarmId `/^0x[0-9a-f]{64}$/`) and is present in TrustRegistry, or gate.ts drops it silently
+- [ ] Framing (endpoints' job, not the beacon's): beacon is a raw byte-pipe (moves `Uint8Array`, no message framing); HTTP request/response + SSE streaming framing is the shim's job on both ends (pi-side + target-side)
+- [ ] Encryption (endpoints' job, not the beacon's): beacon on a public website is ciphertext-only passthrough (moves bytes, does not encrypt); end-to-end TLS/mTLS (GOSPEL D-202) is the endpoints' job — beacon compromise yields ciphertext only (D-201/D-202)
+- [ ] PREREQUISITE / blocker (gates opencode-over-the-internet): (a) beacon boot — swarmId + non-empty trustedPeers + target dialer (assertGateReady / D-201; open blocker, per ssh-swisd-pi.txt the pi's beacon "still needs swarm credentials to run"); (b) public-edge posture — firewall single port + default-deny, mDNS off → explicit beacon address (host:port / multiaddr) to the end device (D-201/D-208)
